@@ -1,27 +1,35 @@
 import { useEffect, useState } from 'react';
-import { isExtensionContext } from './chrome';
+import type { AuthUser } from '@companion/shared';
+import { getAuthUser } from './auth';
 
 export type UserProfile = {
   name: string;
-  email: string;
+  photoUrl?: string;
+  isAuthenticated: boolean;
 };
 
 export function useUserProfile() {
-  const [profile, setProfile] = useState<UserProfile>({ name: 'Anonymous', email: '' });
+  const [profile, setProfile] = useState<UserProfile>({ name: 'Anonymous', isAuthenticated: false });
 
   useEffect(() => {
-    if (!isExtensionContext()) return;
-
-    chrome.runtime.sendMessage({ type: 'GET_USER_PROFILE' }, (response) => {
-      if (chrome.runtime.lastError || !response?.email) return;
-      // Extract name from email (before @)
-      const name = response.email
-        .split('@')[0]
-        .replace(/[._]/g, ' ')
-        .replace(/\b\w/g, (c: string) => c.toUpperCase());
-      setProfile({ name, email: response.email });
+    getAuthUser().then((user: AuthUser | null) => {
+      if (user) {
+        const name = [user.firstName, user.lastName].filter(Boolean).join(' ') || user.username || 'User';
+        setProfile({ name, photoUrl: user.photoUrl, isAuthenticated: true });
+      }
     });
   }, []);
 
-  return profile;
+  const refresh = () => {
+    getAuthUser().then((user: AuthUser | null) => {
+      if (user) {
+        const name = [user.firstName, user.lastName].filter(Boolean).join(' ') || user.username || 'User';
+        setProfile({ name, photoUrl: user.photoUrl, isAuthenticated: true });
+      } else {
+        setProfile({ name: 'Anonymous', isAuthenticated: false });
+      }
+    });
+  };
+
+  return { profile, refresh };
 }

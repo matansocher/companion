@@ -5,11 +5,13 @@ import { AppHeader } from './components/AppHeader';
 import { BottomTabBar, type TabName } from './components/BottomTabBar';
 import { Chat } from './components/Chat';
 import { FocusSettings } from './components/FocusSettings';
+import { LoginScreen } from './components/LoginScreen';
 import { PageDetails } from './components/PageDetails';
 import { Settings } from './components/Settings';
 import { Telegram } from './components/Telegram';
 import { clearAnalyticsData, exportData, getAnalyticsSettings, getFocusBudgets, saveAnalyticsSettings, saveFocusBudgets } from './lib/analytics-storage';
 import { apiClient } from './lib/api';
+import { logout } from './lib/auth';
 import { getPageContext } from './lib/chrome';
 import { useUserProfile } from './lib/use-user-profile';
 
@@ -42,7 +44,7 @@ function App() {
     idleTimeoutMs: 120000,
   });
   const [focusBudgets, setFocusBudgets] = useState<FocusBudget[]>([]);
-  const profile = useUserProfile();
+  const { profile, refresh: refreshProfile } = useUserProfile();
 
   useEffect(() => {
     getAnalyticsSettings().then(setAnalyticsSettings);
@@ -132,10 +134,19 @@ function App() {
     URL.revokeObjectURL(url);
   };
 
+  const handleLogout = async () => {
+    await logout();
+    refreshProfile();
+  };
+
   const handleTabChange = (tab: TabName) => {
     setActiveTab(tab);
     setSubView({ name: 'none' });
   };
+
+  if (!profile.isAuthenticated) {
+    return <LoginScreen onLoginSuccess={refreshProfile} />;
+  }
 
   // Sub-views overlay the main tabs (settings, focus settings, page details)
   if (subView.name === 'focusSettings') {
@@ -166,7 +177,7 @@ function App() {
   // Main shell: header + tab content + bottom bar
   return (
     <div className="flex h-full flex-col bg-background">
-      <AppHeader profile={profile} onOpenSettings={() => setSubView({ name: 'settings' })} />
+      <AppHeader profile={profile} onOpenSettings={() => setSubView({ name: 'settings' })} onLogout={handleLogout} />
 
       <div className="flex-1 overflow-hidden">
         {activeTab === 'analytics' && <Analytics onSelectDomain={(domain) => setSubView({ name: 'pageDetails', domain })} />}

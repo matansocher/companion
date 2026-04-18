@@ -229,6 +229,46 @@ chrome.idle.onStateChanged.addListener(async (state) => {
 restoreSession();
 
 // ============================================================
+// Auth: Handle token from external page (mmps auth success page)
+// ============================================================
+
+const AUTH_TOKEN_KEY = 'auth_token';
+const AUTH_USER_KEY = 'auth_user';
+const AUTH_BASE_URL = 'https://mmps-a9baabab2459.herokuapp.com';
+
+chrome.runtime.onMessageExternal.addListener((request, sender, sendResponse) => {
+  if (request.type === 'AUTH_CALLBACK') {
+    if (request.error || !request.token) {
+      sendResponse({ success: false, error: request.error || 'No token' });
+      return;
+    }
+
+    // Fetch user profile and save to storage
+    fetch(`${AUTH_BASE_URL}/api/auth/me`, {
+      headers: { Authorization: `Bearer ${request.token}` },
+    })
+      .then((res) => res.json())
+      .then((result) => {
+        if (result.success && result.data) {
+          chrome.storage.local.set({
+            [AUTH_TOKEN_KEY]: request.token,
+            [AUTH_USER_KEY]: result.data,
+          }, () => {
+            sendResponse({ success: true });
+          });
+        } else {
+          sendResponse({ success: false, error: result.error || 'Failed to get profile' });
+        }
+      })
+      .catch((err) => {
+        sendResponse({ success: false, error: err.message });
+      });
+
+    return true; // async response
+  }
+});
+
+// ============================================================
 // Message handling
 // ============================================================
 

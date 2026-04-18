@@ -77,6 +77,15 @@ export type FocusBudget = {
 
 export type BudgetStatus = 'ok' | 'warning' | 'exceeded';
 
+// Auth types
+export type AuthUser = {
+  telegramUserId: number;
+  username: string;
+  firstName: string;
+  lastName: string;
+  photoUrl?: string;
+};
+
 // Telegram types
 export type TelegramChat = {
   peerId: string;
