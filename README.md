@@ -5,8 +5,8 @@ choose **Load unpacked**, and select `dist/apps/companion`. After rebuilding, re
 
 Click the Companion toolbar icon on a regular web page to open or close the floating player.
 Drag its header to move it, minimize to keep listening, or close to stop and remove the controls.
-Hover over a paragraph and click its play button, or focus it with Tab and press Enter.
-Reading continues through subsequent visible paragraphs, including dynamically added ones.
+Hover over a heading or paragraph and click its play button, or focus it with Tab and press Enter.
+Reading continues in page order, including dynamically added text.
 Scroll manually to suspend automatic following, then press **Follow** beside the speed
 slider to return to the spoken word. Press it again to turn following off.
 
@@ -20,8 +20,10 @@ Only voice, speed and color preferences are saved locally.
 
 The reader uses only Karen and Daniel. No API server or keys are
 needed. Install either voice in macOS Accessibility settings. PDFs, editors,
-embedded frames and Chrome internal pages aren't supported. Automatic reading uses visible
-HTML paragraphs (`p` or `role="paragraph"`); select other text manually. `npm run dev:ui`
+embedded frames and Chrome internal pages aren't supported. For local HTML files, enable
+**Allow access to file URLs** in Companion's extension details. Automatic reading includes
+headings, paragraphs, quotes, list items, table rows, captions and plain text blocks.
+Select other text manually. `npm run dev:ui`
 opens a sample article using the browser's local speech API. Use **Compare all** to
 preview the original and ten alternative players in dark or light mode. Choosing a
 design changes the test page only. The built extension uses

@@ -22,6 +22,7 @@ export default function ParagraphButtons({ items, active, playing, onPlay }: Pro
 
   useEffect(() => {
     const events = new AbortController();
+    const readable = new Set(items);
     const added = items.filter((item) => !item.hasAttribute('tabindex'));
     for (const item of added) item.tabIndex = 0;
     let hide: number | undefined;
@@ -37,16 +38,16 @@ export default function ParagraphButtons({ items, active, playing, onPlay }: Pro
         clearTimeout(hide);
         return;
       }
-      const item = target.closest<HTMLElement>('p,[role="paragraph"]');
-      show(item && items.includes(item) ? item : undefined);
+      const item = event.composedPath().find((node): node is HTMLElement => node instanceof HTMLElement && readable.has(node));
+      show(item);
     }
     const { signal } = events;
-    document.addEventListener('pointerover', enter, { signal });
+    document.addEventListener('pointermove', enter, { signal });
     document.addEventListener('focusin', enter, { signal });
     document.addEventListener(
       'keydown',
       (event) => {
-        if (event.key === 'Enter' && !event.repeat && event.target instanceof HTMLElement && added.includes(event.target)) {
+        if (event.key === 'Enter' && !event.repeat && event.target instanceof HTMLElement && readable.has(event.target)) {
           event.preventDefault();
           playFocused(event.target);
         }

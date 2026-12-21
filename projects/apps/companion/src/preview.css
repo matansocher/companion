@@ -134,7 +134,7 @@ h1 {
   letter-spacing: -0.035em;
   margin-bottom: 20px;
 }
-p {
+article :is(p, div) {
   font:
     21px/1.7 Georgia,
     serif;

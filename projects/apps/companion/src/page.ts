@@ -1,11 +1,19 @@
 import { type Sentence, splitText, type Word } from './speech';
 
-const skip = 'nav,footer,script,style,noscript,textarea,input,select,button,[aria-hidden="true"],[role="navigation"],[role="textbox"],[inert]';
+const skip = 'nav,footer,script,style,noscript,textarea,input,select,button,[aria-hidden="true"],[role="navigation"],[role="textbox"],[role="button"],[role="menu"],[role="toolbar"],[inert]';
+const semantic = 'p,h1,h2,h3,h4,h5,h6,blockquote,li,dt,dd,figcaption,tr,[role="heading"],[role="paragraph"],[role="listitem"]';
+const blocks = `${semantic},div`;
 
-export function paragraphs() {
-  return Array.from(document.querySelectorAll<HTMLElement>('p,[role="paragraph"]')).filter(
-    (element) => !element.isContentEditable && !element.closest(skip) && element.checkVisibility({ visibilityProperty: true, opacityProperty: true }) && !!element.innerText.trim(),
-  );
+export function readingBlocks() {
+  return Array.from(document.querySelectorAll<HTMLElement>(blocks)).filter((element) => {
+    // Prefer the paragraph inside a quote/list and never enqueue its wrapper too.
+    if (element.querySelector(semantic)) return false;
+    if (!element.matches(semantic)) {
+      if (element.parentElement?.closest(semantic) || element.querySelector('div,button,input,select,textarea,[role="button"]')) return false;
+      if (!element.textContent.trim() || element.closest('header,form,a')) return false;
+    }
+    return !element.isContentEditable && !element.closest(skip) && element.checkVisibility({ visibilityProperty: true, opacityProperty: true }) && !!element.innerText.trim();
+  });
 }
 
 export function selectionRange() {
@@ -36,7 +44,7 @@ export function capture(target: Range | HTMLElement) {
     const start = node === range.startContainer ? range.startOffset : 0;
     const end = node === range.endContainer ? range.endOffset : node.length;
     if (start >= end) continue;
-    const next = parent.closest('p,li,div,section,article,h1,h2,h3,h4,h5,h6,td,blockquote,pre');
+    const next = parent.closest(`${blocks},section,article,td,th,pre`);
     if (text && (next !== block || node.previousSibling?.nodeName === 'BR')) text += '\n';
     block = next;
     spans.push({ node, start, index: text.length, original: node.data });

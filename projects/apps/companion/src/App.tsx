@@ -2,7 +2,7 @@ import { AudioLines, Check, ChevronDown, ChevronUp, Crosshair, GripVertical, Pau
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import daniel from './daniel.svg';
 import karen from './karen.svg';
-import { capture, highlights, paragraphs, type Passage, selectionRange } from './page';
+import { capture, highlights, type Passage, readingBlocks, selectionRange } from './page';
 import ParagraphButtons from './ParagraphButtons';
 import { control, extension, localVoices, speak, wordAt } from './speech';
 import { type Colors, defaults, foreground, readColors, themeStyle } from './theme';
@@ -23,7 +23,7 @@ function clamp(element: HTMLElement, x: number, y: number) {
 }
 
 export default function App({ close, request, range }: Props) {
-  const [items, setItems] = useState(paragraphs);
+  const [items, setItems] = useState(readingBlocks);
   const [selection, setSelection] = useState(range);
   const [voices, setVoices] = useState<string[]>();
   const [voice, setVoice] = useState('');
@@ -123,12 +123,18 @@ export default function App({ close, request, range }: Props) {
       timer = window.setTimeout(() => {
         timer = undefined;
         checkSource();
-        const next = paragraphs();
+        const next = readingBlocks();
         setItems((old) => (old.length === next.length && old.every((item, i) => item === next[i]) ? old : next));
       }, 120);
     }
     const observer = new MutationObserver(refresh);
-    observer.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['hidden', 'aria-hidden', 'class', 'style'] });
+    observer.observe(document.body, {
+      subtree: true,
+      childList: true,
+      characterData: true,
+      attributes: true,
+      attributeFilter: ['hidden', 'aria-hidden', 'class', 'style', 'open', 'role', 'inert', 'contenteditable'],
+    });
     document.addEventListener('selectionchange', () => setSelection(selectionRange()), { signal });
     for (const type of ['wheel', 'touchmove']) window.addEventListener(type, () => detach(), { signal, passive: true });
     window.addEventListener(
