@@ -1,4 +1,21 @@
-# React + TypeScript + Vite
+# Companion reader
+
+Run `npm ci` and `npm run build:ui`. In `chrome://extensions`, enable Developer mode,
+choose **Load unpacked**, and select `dist/apps/companion`. After rebuilding, reload the extension.
+
+Select English text on a regular web page and choose **Read with Companion** from the
+context menu or press **Option+Shift+R** on Mac. Change conflicting shortcuts at
+`chrome://extensions/shortcuts`. Keep the panel open during playback. Scrolling manually
+suspends following; choose **Follow again** to return. Changing voice or speed restarts
+the sentence. Only those preferences are saved.
+
+The reader uses installed English voices with word events. No API server or keys are
+needed. Install additional voices in macOS Accessibility settings. PDFs, editors,
+embedded frames and Chrome internal pages aren't supported. `npm run dev:ui` previews
+the controls and sample only. Run `node --test projects/apps/companion/tests/speech.test.mjs`
+with Node 24 to check text offsets.
+
+## React + TypeScript + Vite
 
 This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
 

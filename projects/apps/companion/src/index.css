@@ -1,6 +1,69 @@
-@import "tailwindcss";
+@import 'tailwindcss';
 
-html, body, #root {
+:root {
+  color-scheme: dark;
+}
+
+button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 44px;
+  min-height: 44px;
+  border-radius: 30px;
+  cursor: pointer;
+}
+button:hover {
+  background: #26334d;
+}
+button.primary {
+  min-width: 56px;
+  min-height: 56px;
+  padding: 0 18px;
+  background: #ffda82;
+  color: #151c2d;
+  font-weight: 600;
+}
+button.primary:hover {
+  background: #ffe6aa;
+}
+button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+.passage {
+  font:
+    1.5rem/1.55 Georgia,
+    serif;
+  max-height: 38vh;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+mark {
+  color: #151c2d;
+  background: #ffda82;
+  border-radius: 3px;
+}
+label {
+  color: #bdc9dd;
+  font-size: 13px;
+}
+select {
+  display: block;
+  width: 100%;
+  margin-top: 6px;
+  background: #182338;
+  color: #f0f4fa;
+  font-size: 14px;
+  border: 1px solid #39455b;
+  border-radius: 8px;
+  padding: 10px 6px;
+}
+
+html,
+body,
+#root {
   height: 100%;
   margin: 0;
   padding: 0;
@@ -9,6 +72,12 @@ html, body, #root {
 body {
   background-color: #0c1222;
   color: #f0f4fa;
-  font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  font-family:
+    system-ui,
+    -apple-system,
+    BlinkMacSystemFont,
+    'Segoe UI',
+    Roboto,
+    sans-serif;
   font-size: 14px;
 }
