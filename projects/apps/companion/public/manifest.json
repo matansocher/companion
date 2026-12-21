@@ -6,7 +6,9 @@
   "permissions": ["activeTab", "scripting", "contextMenus", "tts", "storage"],
   "commands": {
     "read-selection": {
-      "suggested_key": { "default": "Alt+Shift+R" },
+      "suggested_key": {
+        "default": "Alt+Shift+R"
+      },
       "description": "Read selected text with Companion"
     }
   },
