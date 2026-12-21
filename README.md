@@ -10,8 +10,8 @@ suspends following; choose **Follow again** to return. Changing voice or speed r
 the sentence. When not reading a page, click any voice button to hear the same sample
 from the beginning and select that voice. Only voice and speed preferences are saved.
 
-The reader uses installed English voices with word events. No API server or keys are
-needed. Install additional voices in macOS Accessibility settings. PDFs, editors,
+The reader uses only Karen and Daniel. No API server or keys are
+needed. Install either voice in macOS Accessibility settings. PDFs, editors,
 embedded frames and Chrome internal pages aren't supported. `npm run dev:ui` previews
 the controls and sample only. Run `node --test projects/apps/companion/tests/speech.test.mjs`
 with Node 24 to check text offsets.

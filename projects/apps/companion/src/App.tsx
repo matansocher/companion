@@ -22,7 +22,7 @@ function App() {
   const source = useRef<chrome.runtime.Port | null>(null);
   const current = useRef<HTMLElement>(null);
   const line = lines[index];
-  const voice = voices?.find((name) => name === preferred) ?? voices?.find((name) => name.startsWith('Samantha')) ?? voices?.[0];
+  const voice = voices?.find((name) => name === preferred) ?? voices?.[0];
 
   function stop(message = '') {
     source.current?.disconnect();
@@ -40,7 +40,7 @@ function App() {
     async function refresh() {
       try {
         const names = await localVoices();
-        if (active) setVoices([...new Set(names)]);
+        if (active) setVoices(['Karen', 'Daniel'].filter((name) => names.includes(name)));
       } catch (e) {
         if (active) setError(String(e));
       }
@@ -208,7 +208,7 @@ function App() {
           </button>
         )}
         <div role="alert" className="mt-4 text-amber-200">
-          {error || (voices?.length === 0 && 'No compatible local voice. Install an English voice in Mac Accessibility settings, then reopen Companion.')}
+          {error || (voices?.length === 0 && 'Install Karen or Daniel in macOS Accessibility settings, then reopen Companion.')}
         </div>
       </section>
       <footer className="grid grid-cols-[1fr_auto] items-center gap-3 border-t border-slate-700 pt-4">
