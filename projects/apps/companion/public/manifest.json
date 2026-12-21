@@ -3,21 +3,12 @@
   "name": "Companion",
   "version": "1.0.0",
   "description": "Your companion side panel extension",
-  "permissions": ["sidePanel", "activeTab", "scripting", "tabs", "storage", "alarms", "webNavigation", "idle", "identity"],
-  "host_permissions": ["<all_urls>"],
+  "permissions": ["sidePanel"],
   "side_panel": {
     "default_path": "index.html"
   },
   "background": {
     "service_worker": "background.js"
-  },
-  "sandbox": {
-    "pages": [
-      "sandbox.html"
-    ]
-  },
-  "content_security_policy": {
-    "sandbox": "sandbox allow-scripts allow-forms allow-popups allow-modals; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://maps.googleapis.com; child-src 'self';"
   },
   "icons": {
     "16": "icons/icon-16.png",
