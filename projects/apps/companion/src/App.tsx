@@ -1,16 +1,11 @@
 import { useEffect, useState } from 'react';
-import type { AnalyticsSettings, FocusBudget, Message, SettingsState, Theme } from '@companion/shared';
+import type { AnalyticsSettings, FocusBudget, SettingsState, Theme } from '@companion/shared';
 import { Analytics } from './components/Analytics';
 import { AppHeader } from './components/AppHeader';
-import { BottomTabBar, type TabName } from './components/BottomTabBar';
-import { Chat } from './components/Chat';
 import { FocusSettings } from './components/FocusSettings';
 import { PageDetails } from './components/PageDetails';
 import { Settings } from './components/Settings';
-import { Telegram } from './components/Telegram';
 import { clearAnalyticsData, exportData, getAnalyticsSettings, getFocusBudgets, saveAnalyticsSettings, saveFocusBudgets } from './lib/analytics-storage';
-import { apiClient } from './lib/api';
-import { getPageContext } from './lib/chrome';
 import { useUserProfile } from './lib/use-user-profile';
 
 type SubView = { name: 'none' } | { name: 'settings' } | { name: 'focusSettings' } | { name: 'pageDetails'; domain: string };
@@ -22,17 +17,12 @@ function getEffectiveTheme(theme: Theme): 'dark' | 'light' {
   return theme;
 }
 
-const initialMessages: Message[] = [];
-
 const defaultSettings: SettingsState = {
   theme: 'dark',
 };
 
 function App() {
-  const [activeTab, setActiveTab] = useState<TabName>('analytics');
   const [subView, setSubView] = useState<SubView>({ name: 'none' });
-  const [messages, setMessages] = useState<Message[]>(initialMessages);
-  const [isLoading, setIsLoading] = useState(false);
   const [settings, setSettings] = useState<SettingsState>(defaultSettings);
   const [analyticsSettings, setAnalyticsSettings] = useState<AnalyticsSettings>({
     blocklist: [],
@@ -64,44 +54,11 @@ function App() {
     return () => mediaQuery.removeEventListener('change', handleChange);
   }, [settings.theme]);
 
-  const handleSendMessage = async (content: string) => {
-    const userMessage: Message = { id: Date.now().toString(), role: 'user', content, timestamp: new Date() };
-    setMessages((prev) => [...prev, userMessage]);
-    setIsLoading(true);
-    try {
-      const context = await getPageContext();
-      const response = await apiClient.sendMessage({ content, context });
-      const assistantMessage: Message = {
-        ...response.message,
-        timestamp: response.message.timestamp ? new Date(response.message.timestamp) : new Date(),
-      };
-      setMessages((prev) => [...prev, assistantMessage]);
-    } catch (error) {
-      const errorMessage: Message = {
-        id: (Date.now() + 1).toString(),
-        role: 'assistant',
-        content: `Sorry, I couldn't connect to the server. ${error instanceof Error ? error.message : 'Please try again.'}`,
-        timestamp: new Date(),
-      };
-      setMessages((prev) => [...prev, errorMessage]);
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
   const handleClearData = () => {
     if (confirm('Are you sure you want to clear all data? This cannot be undone.')) {
-      setMessages([]);
       setSettings(defaultSettings);
       clearAnalyticsData();
       setSubView({ name: 'none' });
-      setActiveTab('analytics');
-    }
-  };
-
-  const handleClearChatHistory = () => {
-    if (confirm('Clear all chat messages?')) {
-      setMessages([]);
     }
   };
 
@@ -132,11 +89,6 @@ function App() {
     URL.revokeObjectURL(url);
   };
 
-  const handleTabChange = (tab: TabName) => {
-    setActiveTab(tab);
-    setSubView({ name: 'none' });
-  };
-
   // Sub-views overlay the main tabs (settings, focus settings, page details)
   if (subView.name === 'focusSettings') {
     return <FocusSettings budgets={focusBudgets} onSave={handleSaveFocusBudgets} onBack={() => setSubView({ name: 'settings' })} />;
@@ -147,8 +99,6 @@ function App() {
       <Settings
         onBack={() => setSubView({ name: 'none' })}
         onClearData={handleClearData}
-        onClearChatHistory={handleClearChatHistory}
-        messageCount={messages.length}
         analyticsSettings={analyticsSettings}
         onSaveAnalyticsSettings={handleSaveAnalyticsSettings}
         onClearAnalyticsData={handleClearAnalyticsData}
@@ -163,18 +113,14 @@ function App() {
     return <PageDetails domain={subView.domain} onBack={() => setSubView({ name: 'none' })} />;
   }
 
-  // Main shell: header + tab content + bottom bar
+  // Main shell: header + analytics
   return (
     <div className="flex h-full flex-col bg-background">
       <AppHeader profile={profile} onOpenSettings={() => setSubView({ name: 'settings' })} />
 
       <div className="flex-1 overflow-hidden">
-        {activeTab === 'analytics' && <Analytics onSelectDomain={(domain) => setSubView({ name: 'pageDetails', domain })} />}
-        {activeTab === 'chat' && <Chat messages={messages} onSendMessage={handleSendMessage} isLoading={isLoading} />}
-        {activeTab === 'telegram' && <Telegram />}
+        <Analytics onSelectDomain={(domain) => setSubView({ name: 'pageDetails', domain })} />
       </div>
-
-      <BottomTabBar active={activeTab} onChange={handleTabChange} />
     </div>
   );
 }
