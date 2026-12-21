@@ -1,0 +1,26 @@
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: chore
+      include: scope
+    groups:
+      nx:
+        patterns: ['nx', '@nx/*']
+      lint-and-format:
+        patterns: ['eslint', 'eslint-*', '@eslint/*', 'typescript-eslint', 'prettier', '@trivago/*']
+      testing:
+        patterns: ['vitest', '@vitest/*', '@testing-library/*', 'jsdom']
+      react:
+        patterns: ['react', 'react-dom', '@types/react', '@types/react-dom']
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: ci
