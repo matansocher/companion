@@ -1,5 +1,7 @@
-import { AudioLines, ChevronDown, ChevronUp, Crosshair, GripVertical, Pause, Play, RotateCcw, SkipBack, SkipForward, Square, X } from 'lucide-react';
+import { AudioLines, ChevronDown, ChevronUp, Crosshair, GripVertical, Pause, Play, RotateCcw, Square, X } from 'lucide-react';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
+import daniel from './daniel.svg';
+import karen from './karen.svg';
 import { capture, highlights, paragraphs, type Passage, selectionRange } from './page';
 import ParagraphButtons from './ParagraphButtons';
 import { control, extension, localVoices, speak, wordAt } from './speech';
@@ -25,6 +27,7 @@ export default function App({ close, request, range }: Props) {
   const [voices, setVoices] = useState<string[]>();
   const [voice, setVoice] = useState('');
   const [rate, setRate] = useState(1);
+  const [draftRate, setDraftRate] = useState<number>();
   const [reading, setReading] = useState<Reading>();
   const [paused, setPaused] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
@@ -206,13 +209,15 @@ export default function App({ close, request, range }: Props) {
       setReading({ index: 0 });
     }
   }
-  let title = selection ? 'Read selection' : 'Read from here';
-  if (reading) {
-    title = passage ? 'Selected text' : `${voice} preview`;
-    if (active) title = `Paragraph ${position + 1} of ${items.length}`;
+  function changeRate(speed: number) {
+    setDraftRate(undefined);
+    if (speed === rate) return;
+    setRate(speed);
+    save('speed', speed);
+    restart();
   }
-  const detail = reading && passage ? `Sentence ${reading.index + 1} of ${passage.lines.length}` : !reading && !selection && `${items.length} ${items.length === 1 ? 'paragraph' : 'paragraphs'}`;
-  const action = reading ? (paused ? 'Resume' : 'Pause') : title;
+  const action = reading ? (paused ? 'Resume' : 'Pause') : selection ? 'Read selection' : 'Read from here';
+  const speed = draftRate ?? rate;
   const message = error || (voices?.length === 0 ? 'Install Karen or Daniel in macOS Accessibility settings.' : !reading && !selection && !items.length ? 'Select text to start reading.' : '');
   return (
     <>
@@ -263,30 +268,19 @@ export default function App({ close, request, range }: Props) {
           </button>
         </header>
         <div hidden={collapsed}>
-          <div className="status" aria-live="polite">
-            <span>
-              {paused ? 'Paused · ' : ''}
-              {title}
-            </span>
-            {!following ? (
-              <button
-                className="follow"
-                onClick={() => {
-                  setFollowing(true);
-                  marks.current?.follow();
-                }}
-              >
-                <Crosshair size={14} /> Follow
-              </button>
-            ) : (
-              <span>{detail}</span>
-            )}
-          </div>
+          {!following && (
+            <button
+              className="follow"
+              onClick={() => {
+                setFollowing(true);
+                marks.current?.follow();
+              }}
+            >
+              <Crosshair size={14} /> Follow
+            </button>
+          )}
           {reading && <progress ref={progress} aria-label="Passage progress" max={1} />}
           <div className="transport">
-            <button aria-label="Previous paragraph" title="Previous paragraph" disabled={position <= 0} onClick={() => start(items[position - 1])}>
-              <SkipBack />
-            </button>
             <button aria-label="Replay sentence" title="Replay sentence" disabled={!reading} onClick={restart}>
               <RotateCcw />
             </button>
@@ -296,37 +290,31 @@ export default function App({ close, request, range }: Props) {
             <button aria-label="Stop" title="Stop" disabled={!reading} onClick={() => stop()}>
               <Square />
             </button>
-            <button aria-label="Next paragraph" title="Next paragraph" disabled={position < 0 || !items[position + 1]} onClick={() => start(items[position + 1])}>
-              <SkipForward />
-            </button>
           </div>
           <footer>
             <div className="voices" role="group" aria-label="English voices">
               {voices?.map((name) => (
-                <button key={name} aria-pressed={name === voice} onClick={() => choose(name)}>
-                  {name}
+                <button key={name} aria-label={name} aria-pressed={name === voice} onClick={() => choose(name)}>
+                  <img src={name === 'Karen' ? karen : daniel} alt="" draggable={false} />
                 </button>
               ))}
               {!voices && 'Loading voices…'}
             </div>
             <label>
-              <select
+              <input
+                type="range"
                 aria-label="Reading speed"
-                value={rate}
-                onChange={(event) => {
-                  const speed = Number(event.target.value);
-                  setRate(speed);
-                  save('speed', speed);
-                  restart();
-                }}
-              >
-                {rates.map((speed) => (
-                  <option value={speed} key={speed}>
-                    {speed}×
-                  </option>
-                ))}
-              </select>
-              <ChevronDown size={14} />
+                aria-valuetext={`${speed}×`}
+                min={rates[0]}
+                max={rates.at(-1)}
+                step={0.25}
+                value={speed}
+                onPointerDown={() => setDraftRate(rate)}
+                onChange={(event) => (draftRate === undefined ? changeRate : setDraftRate)(event.target.valueAsNumber)}
+                onPointerUp={(event) => changeRate(event.currentTarget.valueAsNumber)}
+                onPointerCancel={() => setDraftRate(undefined)}
+              />
+              <output>{speed}×</output>
             </label>
           </footer>
         </div>

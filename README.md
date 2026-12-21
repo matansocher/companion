@@ -11,8 +11,9 @@ Scroll manually to suspend automatic following, then press **Follow** to resume.
 
 To hear only a passage, select it and choose **Read with Companion** from the context
 menu or press **Option+Shift+R** on Mac. Change conflicting shortcuts at
-`chrome://extensions/shortcuts`. Changing voice or speed restarts the sentence.
-When idle, click a voice to preview it. Only voice and speed preferences are saved.
+`chrome://extensions/shortcuts`. Click a portrait to choose a voice or preview it while idle.
+Drag the speed slider from 0.75× to 2×. Changing voice or speed restarts the sentence.
+Only voice and speed preferences are saved.
 
 The reader uses only Karen and Daniel. No API server or keys are
 needed. Install either voice in macOS Accessibility settings. PDFs, editors,
