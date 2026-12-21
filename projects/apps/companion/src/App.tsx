@@ -1,10 +1,11 @@
-import { AudioLines, ChevronDown, ChevronUp, Crosshair, GripVertical, Pause, Play, RotateCcw, Square, X } from 'lucide-react';
+import { AudioLines, Check, ChevronDown, ChevronUp, Crosshair, GripVertical, Pause, Play, RotateCcw, Settings, Square, X } from 'lucide-react';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import daniel from './daniel.svg';
 import karen from './karen.svg';
 import { capture, highlights, paragraphs, type Passage, selectionRange } from './page';
 import ParagraphButtons from './ParagraphButtons';
 import { control, extension, localVoices, speak, wordAt } from './speech';
+import { type Colors, defaults, foreground, readColors, themeStyle } from './theme';
 
 const speedRange = { min: 0.5, max: 3, step: 0.05 };
 const sample = 'By the time the train reached the coast, the fog had lifted. Beyond the glass, the sea was a sheet of silver.';
@@ -26,6 +27,8 @@ export default function App({ close, request, range }: Props) {
   const [selection, setSelection] = useState(range);
   const [voices, setVoices] = useState<string[]>();
   const [voice, setVoice] = useState('');
+  const [colors, setColors] = useState(defaults);
+  const settings = useRef<HTMLDialogElement>(null);
   const [rate, setRate] = useState(1);
   const [draftRate, setDraftRate] = useState<number>();
   const [reading, setReading] = useState<Reading>();
@@ -82,11 +85,12 @@ export default function App({ close, request, range }: Props) {
     async function load() {
       try {
         const installed = await localVoices();
-        const preferences = extension ? await chrome.storage.local.get(['voice', 'speed']) : localStorage;
+        const preferences = extension ? await chrome.storage.local.get(['voice', 'speed', 'background', 'accent']) : localStorage;
         if (!mounted) return;
         const available = ['Karen', 'Daniel'].filter((name) => installed.includes(name));
         setVoices(available);
         setVoice(available.includes(preferences.voice) ? preferences.voice : (available[0] ?? ''));
+        setColors(readColors(preferences.background, preferences.accent));
         const speed = Number(preferences.speed);
         if (speed >= speedRange.min && speed <= speedRange.max) setRate(Number((Math.round(speed / speedRange.step) * speedRange.step).toFixed(2)));
       } catch (reason) {
@@ -149,6 +153,10 @@ export default function App({ close, request, range }: Props) {
       decoration.dispose();
     };
   }, []);
+
+  useEffect(() => {
+    marks.current?.setAccent(colors.accent, foreground(colors.accent));
+  }, [colors.accent]);
 
   const advance = useEffectEvent(() => {
     if (reading && passage && reading.index + 1 < passage.lines.length) {
@@ -216,11 +224,17 @@ export default function App({ close, request, range }: Props) {
     save('speed', speed);
     restart();
   }
+  function changeColors(next: Colors) {
+    setColors(next);
+    for (const key of ['background', 'accent'] as const) {
+      if (colors[key] !== next[key]) save(key, next[key]);
+    }
+  }
   const action = reading ? (paused ? 'Resume' : 'Pause') : selection ? 'Read selection' : 'Read from here';
   const speed = draftRate ?? rate;
   const message = error || (voices?.length === 0 ? 'Install Karen or Daniel in macOS Accessibility settings.' : !reading && !selection && !items.length ? 'Select text to start reading.' : '');
   return (
-    <>
+    <div style={themeStyle(colors)}>
       {voice && <ParagraphButtons items={items} active={active} playing={playing} onPlay={(item) => (item === active ? toggle() : start(item))} />}
       <div
         className="player"
@@ -260,6 +274,11 @@ export default function App({ close, request, range }: Props) {
               {playing ? <Pause /> : <Play />}
             </button>
           )}
+          {!collapsed && (
+            <button title="Settings" aria-label="Settings" aria-haspopup="dialog" onClick={() => settings.current?.showModal()}>
+              <Settings />
+            </button>
+          )}
           <button title={collapsed ? 'Expand' : 'Minimize'} aria-label={collapsed ? 'Expand' : 'Minimize'} onClick={() => setCollapsed(!collapsed)}>
             {collapsed ? <ChevronUp /> : <ChevronDown />}
           </button>
@@ -268,17 +287,6 @@ export default function App({ close, request, range }: Props) {
           </button>
         </header>
         <div hidden={collapsed}>
-          {!following && (
-            <button
-              className="follow"
-              onClick={() => {
-                setFollowing(true);
-                marks.current?.follow();
-              }}
-            >
-              <Crosshair size={14} /> Follow
-            </button>
-          )}
           {reading && <progress ref={progress} aria-label="Passage progress" max={1} />}
           <div className="transport">
             <button aria-label="Replay sentence" title="Replay sentence" disabled={!reading} onClick={restart}>
@@ -292,14 +300,18 @@ export default function App({ close, request, range }: Props) {
             </button>
           </div>
           <footer>
-            <div className="voices" role="group" aria-label="English voices">
-              {voices?.map((name) => (
-                <button key={name} aria-label={name} aria-pressed={name === voice} onClick={() => choose(name)}>
-                  <img src={name === 'Karen' ? karen : daniel} alt="" draggable={false} />
-                </button>
-              ))}
-              {!voices && 'Loading voices…'}
-            </div>
+            <button
+              className="follow"
+              aria-pressed={following}
+              disabled={!passage}
+              title={following ? 'Stop following spoken words' : 'Return to the current word'}
+              onClick={() => {
+                if (!following) marks.current?.follow();
+                setFollowing(!following);
+              }}
+            >
+              <Crosshair /> Follow
+            </button>
             <label>
               <input
                 type="range"
@@ -318,6 +330,33 @@ export default function App({ close, request, range }: Props) {
         </div>
         {message && <div role="alert">{message}</div>}
       </div>
-    </>
+      <dialog ref={settings} aria-labelledby="settings-title" onKeyDown={(event) => event.stopPropagation()}>
+        <div className="settings-title">
+          <strong id="settings-title">Settings</strong>
+          <button title="Close settings" aria-label="Close settings" onClick={() => settings.current?.close()}>
+            <X />
+          </button>
+        </div>
+        <div className="voices" role="group" aria-label="English voices">
+          {voices?.map((name) => (
+            <button key={name} aria-label={name} aria-pressed={name === voice} onClick={() => choose(name)}>
+              <img src={name === 'Karen' ? karen : daniel} alt="" draggable={false} />
+              {name === voice && <Check size={12} />}
+            </button>
+          ))}
+          {!voices && 'Loading voices…'}
+          {voices?.length === 0 && 'Install Karen or Daniel in macOS Accessibility settings.'}
+        </div>
+        {(['background', 'accent'] as const).map((key) => (
+          <label key={key}>
+            {key === 'background' ? 'Background' : 'Accent'}
+            <input type="color" value={colors[key]} onChange={(event) => changeColors({ ...colors, [key]: event.target.value })} />
+          </label>
+        ))}
+        <button className="reset" onClick={() => changeColors(defaults)}>
+          Reset colors
+        </button>
+      </dialog>
+    </div>
   );
 }

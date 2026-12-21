@@ -57,7 +57,6 @@ function compare() {
       copy.removeAttribute('style');
       copy.querySelector('div[hidden]')?.removeAttribute('hidden');
       copy.querySelector('header .primary')?.remove();
-      copy.querySelector('.follow')?.remove();
       thumbnail.append(copy);
       button.append(preview, label(index));
       gallery.append(button);

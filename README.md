@@ -7,13 +7,16 @@ Click the Companion toolbar icon on a regular web page to open or close the floa
 Drag its header to move it, minimize to keep listening, or close to stop and remove the controls.
 Hover over a paragraph and click its play button, or focus it with Tab and press Enter.
 Reading continues through subsequent visible paragraphs, including dynamically added ones.
-Scroll manually to suspend automatic following, then press **Follow** to resume.
+Scroll manually to suspend automatic following, then press **Follow** beside the speed
+slider to return to the spoken word. Press it again to turn following off.
 
 To hear only a passage, select it and choose **Read with Companion** from the context
 menu or press **Option+Shift+R** on Mac. Change conflicting shortcuts at
-`chrome://extensions/shortcuts`. Click a portrait to choose a voice or preview it while idle.
+`chrome://extensions/shortcuts`. Open **Settings** using the gear to choose a voice by
+portrait, preview it while idle, or change the background and accent colors. The accent
+also highlights the current word. **Reset colors** restores navy and yellow.
 Drag the speed slider from 0.5× to 3× in 0.05× steps. Changing voice or speed restarts the sentence.
-Only voice and speed preferences are saved.
+Only voice, speed and color preferences are saved locally.
 
 The reader uses only Karen and Daniel. No API server or keys are
 needed. Install either voice in macOS Accessibility settings. PDFs, editors,

@@ -62,10 +62,6 @@ export type Passage = NonNullable<ReturnType<typeof capture>>;
 
 export function highlights(player: HTMLElement) {
   const style = new CSSStyleSheet();
-  style.replaceSync(`
-    ::highlight(companion-line) { background-color: #e8ae3438; }
-    ::highlight(companion-word) { background-color: #ffda82; color: #171b24; }
-  `);
   document.adoptedStyleSheets = [...document.adoptedStyleSheets, style];
   const sentence = new Highlight();
   const word = new Highlight();
@@ -102,6 +98,12 @@ export function highlights(player: HTMLElement) {
   return {
     clear,
     follow,
+    setAccent(accent: string, ink: string) {
+      style.replaceSync(`
+        ::highlight(companion-line) { background-color: ${accent}38; }
+        ::highlight(companion-word) { background-color: ${accent}; color: ${ink}; }
+      `);
+    },
     paint(passage: Passage, line: Sentence, cue: Word) {
       const full = passage.locate(line.offset, line.offset + line.text.length);
       current = passage.locate(line.offset + cue.start, line.offset + cue.end);
