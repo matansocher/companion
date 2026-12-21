@@ -3,6 +3,9 @@
   "private": true,
   "version": "1.0.0",
   "type": "module",
+  "engines": {
+    "node": "24.x"
+  },
   "scripts": {
     "dev": "nx run-many --target=serve",
     "dev:ui": "nx serve companion",
@@ -11,30 +14,47 @@
     "build": "nx run-many --target=build",
     "build:ui": "nx build companion",
     "build:api": "nx build companion-api",
-    "lint": "nx run-many --target=lint",
-    "format": "prettier --write \"projects/**/*.{ts,tsx}\"",
-    "format:check": "prettier --check \"projects/**/*.{ts,tsx}\"",
-    "graph": "nx graph"
+    "typecheck": "nx run-many --target=typecheck",
+    "test": "nx run-many --target=test",
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "package:ext": "node scripts/package-extension.mjs",
+    "graph": "nx graph",
+    "prepare": "husky"
+  },
+  "lint-staged": {
+    "*.{ts,tsx,js,mjs,cjs}": [
+      "eslint --fix",
+      "prettier --write"
+    ],
+    "*.{json,css,md,html,yml,yaml}": [
+      "prettier --write"
+    ]
   },
   "dependencies": {
-    "class-variance-authority": "^0.7.1",
-    "clsx": "^2.1.1",
     "cors": "^2.8.5",
     "dotenv": "^16.4.7",
     "express": "^5.2.1",
-    "lucide-react": "^0.562.0",
     "react": "^19.2.0",
-    "react-dom": "^19.2.0",
-    "tailwind-merge": "^3.4.0"
+    "react-dom": "^19.2.0"
   },
   "devDependencies": {
+    "@commitlint/cli": "^21.3.0",
+    "@commitlint/config-conventional": "^21.3.0",
     "@eslint/js": "^9.39.1",
     "@nx/esbuild": "^22.3.3",
     "@nx/eslint": "^22.3.3",
     "@nx/js": "^22.3.3",
     "@nx/node": "^22.3.3",
     "@nx/vite": "^22.3.3",
+    "@semantic-release/exec": "^7.1.0",
+    "@semantic-release/git": "^11.0.1",
     "@tailwindcss/vite": "^4.1.18",
+    "@testing-library/dom": "^10.4.2",
+    "@testing-library/jest-dom": "^6.9.1",
+    "@testing-library/react": "^16.3.3",
     "@trivago/prettier-plugin-sort-imports": "^6.0.2",
     "@types/chrome": "^0.0.300",
     "@types/cors": "^2.8.19",
@@ -47,12 +67,17 @@
     "eslint-plugin-react-hooks": "^7.0.1",
     "eslint-plugin-react-refresh": "^0.4.24",
     "globals": "^16.5.0",
+    "husky": "^9.1.7",
+    "jsdom": "^31.3.0",
+    "lint-staged": "^17.7.1",
     "nx": "^22.3.3",
     "prettier": "^3.8.1",
+    "semantic-release": "^25.0.9",
     "shadcn": "^3.7.0",
     "tailwindcss": "^4.1.18",
     "typescript": "~5.9.3",
     "typescript-eslint": "^8.46.4",
-    "vite": "^7.2.4"
+    "vite": "^7.2.4",
+    "vitest": "^4.1.12"
   }
 }

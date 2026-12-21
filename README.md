@@ -1,73 +1,58 @@
-# React + TypeScript + Vite
+# Companion
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+A Chrome extension (Manifest V3) that opens as a side panel. The UI is React + Vite + Tailwind, organized as an Nx monorepo with a small Express API alongside it.
 
-Currently, two official plugins are available:
+## Repo layout
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Babel](https://babeljs.io/) (or [oxc](https://oxc.rs) when used in [rolldown-vite](https://vite.dev/guide/rolldown)) for Fast Refresh
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/) for Fast Refresh
+| Path                          | What it is                                                                     |
+| ----------------------------- | ------------------------------------------------------------------------------ |
+| `projects/apps/companion`     | The extension: side panel UI (`src/`), manifest and service worker (`public/`) |
+| `projects/apps/companion-api` | Express API skeleton (`/health` only)                                          |
+| `projects/libs/shared`        | Types shared by the UI and the API (`@companion/shared`)                       |
+| `scripts/`                    | Packaging and release helpers                                                  |
+| `.agents/skills/`             | Skills for AI coding agents (`.claude/skills` points here)                     |
 
-## React Compiler
+## Setup
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+Requires Node 24 (see `.nvmrc`).
 
-## Expanding the ESLint configuration
-
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
-
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
-
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+```bash
+npm install
+npm run build:ui
 ```
 
-You can also install [eslint-plugin-react-x](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-dom) for React-specific lint rules:
+Then load the extension in Chrome:
 
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
+1. Open `chrome://extensions` and turn on **Developer mode**.
+2. Click **Load unpacked** and choose `dist/apps/companion`.
+3. Click the Companion icon in the toolbar to open the side panel.
 
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+## Development
+
+```bash
+npm run dev:ext   # rebuild the extension into dist/apps/companion on every change
+npm run dev:ui    # run the UI in a normal browser tab at http://localhost:4200 (no chrome.* APIs)
+npm run dev:api   # run the API at http://localhost:3000
 ```
+
+After a rebuild, click the reload icon on the extension's card in `chrome://extensions` and reopen the side panel.
+
+## Scripts
+
+| Script                | Does                                                        |
+| --------------------- | ----------------------------------------------------------- |
+| `npm run build`       | Build every project                                         |
+| `npm run typecheck`   | Type-check every project                                    |
+| `npm run lint`        | ESLint (type-aware) over the repo                           |
+| `npm run format`      | Prettier over the repo (`format:check` to only check)       |
+| `npm test`            | Vitest + Testing Library                                    |
+| `npm run package:ext` | Zip the built extension into `dist/companion-extension.zip` |
+
+## Conventions
+
+- Commits and PR titles follow [Conventional Commits](https://www.conventionalcommits.org/); commitlint enforces this on commit.
+- A pre-commit hook runs ESLint and Prettier on staged files and checks that `package-lock.json` matches `package.json`.
+- CI runs type-check, lint, format check, tests and build on every PR and uploads the packaged extension as an artifact.
+- Merges to `main` are released by semantic-release: it bumps the version in `package.json` and `manifest.json`, tags, and attaches the extension zip to a GitHub release.
+
+See [`AGENTS.md`](AGENTS.md) for code style and the rules AI agents follow in this repo.
