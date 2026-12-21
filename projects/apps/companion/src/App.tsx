@@ -1,247 +1,337 @@
-import { AudioLines, Check, Pause, Play, RotateCcw, ScanLine, Square } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
-import { control, extension, localVoices, type Sentence, speak, splitText, type Word, wordAt } from './speech';
+import { AudioLines, ChevronDown, ChevronUp, Crosshair, GripVertical, Pause, Play, RotateCcw, SkipBack, SkipForward, Square, X } from 'lucide-react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
+import { capture, highlights, paragraphs, type Passage, selectionRange } from './page';
+import ParagraphButtons from './ParagraphButtons';
+import { control, extension, localVoices, speak, wordAt } from './speech';
 
-const sample = 'By the time the train reached the coast, the fog had lifted. Beyond the glass, the sea was a sheet of silver.';
-const sampleLines = splitText(sample);
 const rates = [0.75, 1, 1.25, 1.5, 1.75, 2];
+const sample = 'By the time the train reached the coast, the fog had lifted. Beyond the glass, the sea was a sheet of silver.';
+type Props = { close: () => void; request: number; range?: Range };
+type Reading = { passage?: Passage; index: number };
 
-type Request = { type: string; windowId: number; tabId: number; documentId: string; id?: string; error?: string };
+function save(key: string, value: string | number) {
+  if (extension) return chrome.storage.local.set({ [key]: value });
+  localStorage.setItem(key, String(value));
+}
 
-function App() {
+function clamp(element: HTMLElement, x: number, y: number) {
+  element.style.left = `${Math.max(8, Math.min(x, innerWidth - element.offsetWidth - 8))}px`;
+  element.style.top = `${Math.max(8, Math.min(y, innerHeight - element.offsetHeight - 8))}px`;
+}
+
+export default function App({ close, request, range }: Props) {
+  const [items, setItems] = useState(paragraphs);
+  const [selection, setSelection] = useState(range);
   const [voices, setVoices] = useState<string[]>();
-  const [preferred, setPreferred] = useState(() => localStorage.getItem('voice'));
-  const [rate, setRate] = useState(() => Number(localStorage.getItem('speed')) || 1);
-  const [lines, setLines] = useState<Sentence[]>([]);
-  const [index, setIndex] = useState(0);
-  const [word, setWord] = useState<Word>();
+  const [voice, setVoice] = useState('');
+  const [rate, setRate] = useState(1);
+  const [reading, setReading] = useState<Reading>();
   const [paused, setPaused] = useState(false);
+  const [collapsed, setCollapsed] = useState(false);
   const [following, setFollowing] = useState(true);
   const [error, setError] = useState('');
-  const [replay, setReplay] = useState(0);
-  const source = useRef<chrome.runtime.Port | null>(null);
-  const current = useRef<HTMLElement>(null);
-  const line = lines[index];
-  const voice = voices?.find((name) => name === preferred) ?? voices?.[0];
+  const panel = useRef<HTMLDivElement>(null);
+  const marks = useRef<ReturnType<typeof highlights> | null>(null);
+  const progress = useRef<HTMLProgressElement>(null);
+  const drag = useRef<{ x: number; y: number } | null>(null);
+  const passage = reading?.passage;
+  const active = passage?.target instanceof HTMLElement ? passage.target : undefined;
+  const position = active ? items.indexOf(active) : -1;
+  const line = reading && passage?.lines[reading.index];
+  const playing = !!reading && !paused;
 
   function stop(message = '') {
-    source.current?.disconnect();
-    source.current = null;
-    setLines([]);
-    setIndex(0);
-    setWord(undefined);
-    setFollowing(true);
+    setReading(undefined);
     setPaused(false);
+    setFollowing(true);
     setError(message);
+    marks.current?.clear();
   }
 
-  useEffect(() => {
-    let active = true;
-    async function refresh() {
-      try {
-        const names = await localVoices();
-        if (active) setVoices(['Karen', 'Daniel'].filter((name) => names.includes(name)));
-      } catch (e) {
-        if (active) setError(String(e));
-      }
-    }
-    refresh();
-    speechSynthesis.addEventListener('voiceschanged', refresh);
-    function receive(request: Request, sender: chrome.runtime.MessageSender, reply: (ok: boolean) => void) {
-      if (sender.id !== chrome.runtime.id || request.type !== 'read-selection' || request.windowId !== windowId) return;
-      reply(true);
-      stop(request.error);
-      if (!request.id) return;
-      const port = chrome.tabs.connect(request.tabId, { documentId: request.documentId, name: request.id });
-      source.current = port;
-      port.onDisconnect.addListener(() => {
-        const reason = chrome.runtime.lastError?.message;
-        if (source.current === port) stop(reason || 'The page changed. Select the text again.');
-      });
-      port.onMessage.addListener((message) => {
-        if (source.current !== port) return;
-        if (message.text) setLines(splitText(message.text));
-        if (message.following === false) setFollowing(false);
-      });
-    }
-    let windowId: number | undefined;
-    if (extension) {
-      chrome.windows.getCurrent().then((win) => {
-        windowId = win.id;
-        if (active) chrome.runtime.onMessage.addListener(receive);
-      });
-    }
-    return () => {
-      active = false;
-      speechSynthesis.removeEventListener('voiceschanged', refresh);
-      if (extension) chrome.runtime.onMessage.removeListener(receive);
-      source.current?.disconnect();
-    };
-  }, []);
-
-  useEffect(() => {
-    if (!line || !voice) return;
-    const port = source.current;
-    let active = true;
-    let heardWord = false;
-    function cancel() {
-      if (active) control('stop');
-    }
-    window.addEventListener('pagehide', cancel);
-    speak(line.text, voice, rate, (event) => {
-      if (!active || source.current !== port) return;
-      if (event.type === 'word' && event.charIndex !== undefined) {
-        const cue = wordAt(line.text, event.charIndex, event.length);
-        if (!cue) return;
-        heardWord = true;
-        setWord(cue);
-        port?.postMessage({ lineStart: line.offset, lineEnd: line.offset + line.text.length, start: line.offset + cue.start, end: line.offset + cue.end });
-      } else if (event.type === 'end') {
-        active = false;
-        if (!heardWord && /[a-z]/i.test(line.text)) stop('This voice did not report words. Choose another English voice.');
-        else if (index + 1 === lines.length) stop();
-        else {
-          setWord(undefined);
-          setIndex(index + 1);
-        }
-      } else if (['error', 'cancelled', 'interrupted'].includes(event.type)) {
-        active = false;
-        stop(event.errorMessage || 'Playback interrupted. Select text to restart.');
-      }
-    });
-    return () => {
-      window.removeEventListener('pagehide', cancel);
-      const playing = active;
-      active = false;
-      if (playing) control('stop');
-    };
-  }, [line, index, lines.length, voice, rate, replay]);
-
-  useEffect(() => {
-    current.current?.scrollIntoView({ block: 'nearest' });
-  }, [word]);
-
-  function restart() {
-    setWord(undefined);
-    setPaused(false);
-    setReplay((count) => count + 1);
+  function start(target: HTMLElement | Range) {
+    const next = capture(target);
+    if (!next) return stop('Choose visible text outside a form or editor.');
+    stop();
+    window.getSelection()?.removeAllRanges();
+    setReading({ passage: next, index: 0 });
   }
 
   function toggle() {
-    if (!line) {
-      setError('');
-      setLines(sampleLines);
-    } else {
+    if (reading) {
       control(paused ? 'resume' : 'pause');
       setPaused(!paused);
+    } else if (selection || items.length) {
+      start(selection ?? items.find((item) => item.getBoundingClientRect().bottom > 0) ?? items[0]);
     }
   }
 
-  const sampling = lines === sampleLines;
-  function chooseVoice(name: string) {
-    setPreferred(name);
-    localStorage.setItem('voice', name);
-    if (!line || sampling) {
-      setError('');
-      setIndex(0);
-      setLines(sampleLines);
-    }
-    restart();
-  }
+  const receiveSelection = useEffectEvent(() => {
+    setCollapsed(false);
+    if (range) start(range);
+    else stop('Select some text on this page first.');
+  });
+  useEffect(() => {
+    if (request) receiveSelection();
+  }, [request]);
 
-  const action = !line ? 'Play sample' : paused ? 'Resume' : 'Pause';
-  const text = sampling ? sample : line?.text ?? sample;
-  const highlight = sampling && word ? { start: line.offset + word.start, end: line.offset + word.end } : line ? word : wordAt(sample, sample.indexOf('coast'));
+  useEffect(() => {
+    let mounted = true;
+    async function load() {
+      try {
+        const installed = await localVoices();
+        const preferences = extension ? await chrome.storage.local.get(['voice', 'speed']) : localStorage;
+        if (!mounted) return;
+        const available = ['Karen', 'Daniel'].filter((name) => installed.includes(name));
+        setVoices(available);
+        setVoice(available.includes(preferences.voice) ? preferences.voice : (available[0] ?? ''));
+        const speed = Number(preferences.speed);
+        if (rates.includes(speed)) setRate(speed);
+      } catch (reason) {
+        if (mounted) setError(String(reason));
+      }
+    }
+    load();
+    if (!extension) speechSynthesis.addEventListener('voiceschanged', load);
+    return () => {
+      mounted = false;
+      speechSynthesis.removeEventListener('voiceschanged', load);
+    };
+  }, []);
+
+  const checkSource = useEffectEvent(() => {
+    if (line && !passage?.locate(line.offset, line.offset + line.text.length)) stop('The page changed. Choose a paragraph to restart.');
+  });
+  const detach = useEffectEvent(() => {
+    if (passage) setFollowing(false);
+  });
+  useEffect(() => {
+    const element = panel.current!;
+    const decoration = highlights(element);
+    marks.current = decoration;
+    const events = new AbortController();
+    const { signal } = events;
+    let timer: number | undefined;
+    function refresh() {
+      if (timer !== undefined) return;
+      timer = window.setTimeout(() => {
+        timer = undefined;
+        checkSource();
+        const next = paragraphs();
+        setItems((old) => (old.length === next.length && old.every((item, i) => item === next[i]) ? old : next));
+      }, 120);
+    }
+    const observer = new MutationObserver(refresh);
+    observer.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['hidden', 'aria-hidden', 'class', 'style'] });
+    document.addEventListener('selectionchange', () => setSelection(selectionRange()), { signal });
+    for (const type of ['wheel', 'touchmove']) window.addEventListener(type, () => detach(), { signal, passive: true });
+    window.addEventListener(
+      'keydown',
+      (event) => {
+        if (['PageUp', 'PageDown', 'ArrowUp', 'ArrowDown', 'Home', 'End', ' '].includes(event.key)) detach();
+      },
+      { signal },
+    );
+    function fit() {
+      if (element.style.top) clamp(element, element.offsetLeft, element.offsetTop);
+      refresh();
+    }
+    const resize = new ResizeObserver(fit);
+    resize.observe(element);
+    window.addEventListener('resize', fit, { signal });
+    return () => {
+      events.abort();
+      clearTimeout(timer);
+      resize.disconnect();
+      observer.disconnect();
+      decoration.dispose();
+    };
+  }, []);
+
+  const advance = useEffectEvent(() => {
+    if (reading && passage && reading.index + 1 < passage.lines.length) {
+      setReading({ passage, index: reading.index + 1 });
+    } else if (active && position >= 0 && items[position + 1]) {
+      const next = capture(items[position + 1]);
+      if (!next) return stop('This paragraph is no longer available.');
+      setReading({ passage: next, index: 0 });
+    } else stop();
+  });
+  const followWord = useEffectEvent(() => {
+    if (following) marks.current?.follow();
+  });
+  useEffect(() => {
+    if (!reading || !voice) return;
+    let live = true;
+    let heard = false;
+    const text = line?.text ?? sample;
+    if (progress.current) progress.current.value = reading.index / (passage?.lines.length ?? 1);
+    marks.current?.clear();
+    const cancel = speak(text, voice, rate, (event) => {
+      if (!live) return;
+      if (event.type === 'word' && event.charIndex !== undefined) {
+        const cue = wordAt(text, event.charIndex, event.length);
+        if (!cue) return;
+        heard = true;
+        if (progress.current) progress.current.value = (reading.index + cue.end / text.length) / (passage?.lines.length ?? 1);
+        if (passage && line) {
+          if (!marks.current?.paint(passage, line, cue)) return stop('The page changed. Select the text again.');
+          followWord();
+        }
+      } else if (event.type === 'end') {
+        live = false;
+        if (!heard && /[a-z]/i.test(text)) stop('No word timing. Try the other voice.');
+        else advance();
+      } else if (['error', 'cancelled', 'interrupted'].includes(event.type)) {
+        live = false;
+        stop(event.errorMessage || 'Playback interrupted. Press play to restart.');
+      }
+    });
+    return () => {
+      if (!live) return;
+      live = false;
+      cancel?.();
+    };
+  }, [reading, line, passage, voice, rate]);
+
+  function restart() {
+    setPaused(false);
+    if (reading) setReading({ ...reading });
+  }
+  function choose(name: string) {
+    setVoice(name);
+    save('voice', name);
+    if (passage) restart();
+    else {
+      stop();
+      setReading({ index: 0 });
+    }
+  }
+  let title = selection ? 'Read selection' : 'Read from here';
+  if (reading) {
+    title = passage ? 'Selected text' : `${voice} preview`;
+    if (active) title = `Paragraph ${position + 1} of ${items.length}`;
+  }
+  const detail = reading && passage ? `Sentence ${reading.index + 1} of ${passage.lines.length}` : !reading && !selection && `${items.length} ${items.length === 1 ? 'paragraph' : 'paragraphs'}`;
+  const action = reading ? (paused ? 'Resume' : 'Pause') : title;
+  const message = error || (voices?.length === 0 ? 'Install Karen or Daniel in macOS Accessibility settings.' : !reading && !selection && !items.length ? 'Select text to start reading.' : '');
   return (
-    <main className="mx-auto flex min-h-full max-w-lg flex-col px-6 py-6">
-      <header className="flex items-center gap-2 font-semibold">
-        <AudioLines className="text-amber-200" aria-hidden /> Companion
-        <span className="ml-auto text-xs font-normal text-slate-300">On this Mac</span>
-      </header>
-      <section className="my-auto py-5">
-        <h1 className="text-2xl font-semibold tracking-tight">{line ? (paused ? 'Paused' : 'Reading aloud') : 'Read along'}</h1>
-        <p className="mt-2 text-slate-300">
-          {line && !sampling ? (
-            `Sentence ${index + 1} of ${lines.length}`
-          ) : (
-            <>
-              Select text on a page, then right-click <strong>Read with Companion</strong> or press <kbd>⌥ ⇧ R</kbd>.
-            </>
+    <>
+      {voice && <ParagraphButtons items={items} active={active} playing={playing} onPlay={(item) => (item === active ? toggle() : start(item))} />}
+      <div
+        className="player"
+        role="region"
+        aria-label="Companion reader"
+        ref={panel}
+        onMouseDown={(event) => {
+          if (event.target instanceof Element && event.target.closest('button')) event.preventDefault();
+        }}
+        onKeyDown={(event) => {
+          event.stopPropagation();
+          if (event.key === 'Escape') close();
+        }}
+      >
+        <header>
+          <div
+            className="handle"
+            title="Drag to move"
+            onPointerDown={(event) => {
+              const rect = panel.current!.getBoundingClientRect();
+              drag.current = { x: event.clientX - rect.left, y: event.clientY - rect.top };
+              event.currentTarget.setPointerCapture(event.pointerId);
+            }}
+            onPointerMove={(event) => {
+              if (drag.current) clamp(panel.current!, event.clientX - drag.current.x, event.clientY - drag.current.y);
+            }}
+            onLostPointerCapture={() => {
+              drag.current = null;
+            }}
+          >
+            <GripVertical size={15} />
+            <AudioLines size={20} />
+            <strong>Companion</strong>
+          </div>
+          {collapsed && (
+            <button className="primary" aria-label={action} onClick={toggle} disabled={!voice || (!reading && !selection && !items.length)}>
+              {playing ? <Pause /> : <Play />}
+            </button>
           )}
-        </p>
-        <div className="passage my-5" dir="auto">
-          {highlight ? (
-            <>
-              {text.slice(0, highlight.start)}
-              <mark ref={current}>{text.slice(highlight.start, highlight.end)}</mark>
-              {text.slice(highlight.end)}
-            </>
-          ) : (
-            text
-          )}
-        </div>
-        <div className="flex items-center justify-center gap-4">
-          {line && (
-            <button aria-label="Replay sentence" title="Replay sentence" onClick={restart}>
+          <button title={collapsed ? 'Expand' : 'Minimize'} aria-label={collapsed ? 'Expand' : 'Minimize'} onClick={() => setCollapsed(!collapsed)}>
+            {collapsed ? <ChevronUp /> : <ChevronDown />}
+          </button>
+          <button title="Close reader" aria-label="Close reader" onClick={close}>
+            <X />
+          </button>
+        </header>
+        <div hidden={collapsed}>
+          <div className="status" aria-live="polite">
+            <span>
+              {paused ? 'Paused · ' : ''}
+              {title}
+            </span>
+            {!following ? (
+              <button
+                className="follow"
+                onClick={() => {
+                  setFollowing(true);
+                  marks.current?.follow();
+                }}
+              >
+                <Crosshair size={14} /> Follow
+              </button>
+            ) : (
+              <span>{detail}</span>
+            )}
+          </div>
+          {reading && <progress ref={progress} aria-label="Passage progress" max={1} />}
+          <div className="transport">
+            <button aria-label="Previous paragraph" title="Previous paragraph" disabled={position <= 0} onClick={() => start(items[position - 1])}>
+              <SkipBack />
+            </button>
+            <button aria-label="Replay sentence" title="Replay sentence" disabled={!reading} onClick={restart}>
               <RotateCcw />
             </button>
-          )}
-          <button className="primary" aria-label={action} title={action} onClick={toggle} disabled={!voice}>
-            {line && !paused ? <Pause fill="currentColor" /> : <Play fill="currentColor" />}
-            {!line && action}
-          </button>
-          {line && (
-            <button aria-label="Stop" title="Stop" onClick={() => stop()}>
-              <Square fill="currentColor" size={18} />
+            <button className="primary" title={action} aria-label={action} onClick={toggle} disabled={!voice || (!reading && !selection && !items.length)}>
+              {playing ? <Pause /> : <Play />}
             </button>
-          )}
-        </div>
-        {!following && (
-          <button
-            className="mx-auto mt-3"
-            onClick={() => {
-              source.current?.postMessage({ follow: true });
-              setFollowing(true);
-            }}
-          >
-            <ScanLine size={18} /> Follow again
-          </button>
-        )}
-        <div role="alert" className="mt-4 text-amber-200">
-          {error || (voices?.length === 0 && 'Install Karen or Daniel in macOS Accessibility settings, then reopen Companion.')}
-        </div>
-      </section>
-      <footer className="grid grid-cols-[1fr_auto] items-center gap-3 border-t border-slate-700 pt-4">
-        <h2 className="font-semibold">{line && !sampling ? 'English voices' : 'Try a voice'}</h2>
-        <label className="flex items-center gap-2">
-          Speed
-          <select
-            value={rate}
-            onChange={(e) => {
-              setRate(Number(e.target.value));
-              localStorage.setItem('speed', e.target.value);
-              restart();
-            }}
-          >
-            {rates.map((speed) => (
-              <option key={speed} value={speed}>
-                {speed}×
-              </option>
-            ))}
-          </select>
-        </label>
-        <div role="group" aria-label="English voices" className="voices col-span-full grid max-h-[30vh] grid-cols-2 gap-1 overflow-y-auto p-1">
-          {!voices && 'Loading voices…'}
-          {voices?.map((name) => (
-            <button key={name} aria-pressed={voice === name} onClick={() => chooseVoice(name)}>
-              {voice === name ? <Check size={16} aria-hidden /> : <Play size={14} aria-hidden />}
-              {name}
+            <button aria-label="Stop" title="Stop" disabled={!reading} onClick={() => stop()}>
+              <Square />
             </button>
-          ))}
+            <button aria-label="Next paragraph" title="Next paragraph" disabled={position < 0 || !items[position + 1]} onClick={() => start(items[position + 1])}>
+              <SkipForward />
+            </button>
+          </div>
+          <footer>
+            <div className="voices" role="group" aria-label="English voices">
+              {voices?.map((name) => (
+                <button key={name} aria-pressed={name === voice} onClick={() => choose(name)}>
+                  {name}
+                </button>
+              ))}
+              {!voices && 'Loading voices…'}
+            </div>
+            <label>
+              <select
+                aria-label="Reading speed"
+                value={rate}
+                onChange={(event) => {
+                  const speed = Number(event.target.value);
+                  setRate(speed);
+                  save('speed', speed);
+                  restart();
+                }}
+              >
+                {rates.map((speed) => (
+                  <option value={speed} key={speed}>
+                    {speed}×
+                  </option>
+                ))}
+              </select>
+              <ChevronDown size={14} />
+            </label>
+          </footer>
         </div>
-      </footer>
-    </main>
+        {message && <div role="alert">{message}</div>}
+      </div>
+    </>
   );
 }
-
-export default App;

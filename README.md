@@ -3,18 +3,24 @@
 Run `npm ci` and `npm run build:ui`. In `chrome://extensions`, enable Developer mode,
 choose **Load unpacked**, and select `dist/apps/companion`. After rebuilding, reload the extension.
 
-Select English text on a regular web page and choose **Read with Companion** from the
-context menu or press **Option+Shift+R** on Mac. Change conflicting shortcuts at
-`chrome://extensions/shortcuts`. Keep the panel open during playback. Scrolling manually
-suspends following; choose **Follow again** to return. Changing voice or speed restarts
-the sentence. When not reading a page, click any voice button to hear the same sample
-from the beginning and select that voice. Only voice and speed preferences are saved.
+Click the Companion toolbar icon on a regular web page to open or close the floating player.
+Drag its header to move it, minimize to keep listening, or close to stop and remove the controls.
+Hover over a paragraph and click its play button, or focus it with Tab and press Enter.
+Reading continues through subsequent visible paragraphs, including dynamically added ones.
+Scroll manually to suspend automatic following, then press **Follow** to resume.
+
+To hear only a passage, select it and choose **Read with Companion** from the context
+menu or press **Option+Shift+R** on Mac. Change conflicting shortcuts at
+`chrome://extensions/shortcuts`. Changing voice or speed restarts the sentence.
+When idle, click a voice to preview it. Only voice and speed preferences are saved.
 
 The reader uses only Karen and Daniel. No API server or keys are
 needed. Install either voice in macOS Accessibility settings. PDFs, editors,
-embedded frames and Chrome internal pages aren't supported. `npm run dev:ui` previews
-the controls and sample only. Run `node --test projects/apps/companion/tests/speech.test.mjs`
-with Node 24 to check text offsets.
+embedded frames and Chrome internal pages aren't supported. Automatic reading uses visible
+HTML paragraphs (`p` or `role="paragraph"`); select other text manually. `npm run dev:ui`
+opens a sample article using the browser's local speech API. The built extension uses
+Chrome's TTS API instead. Run `node --test projects/apps/companion/tests/*.test.mjs`
+with Node 24 to check text offsets, voice discovery and playback across tabs.
 
 ## React + TypeScript + Vite
 

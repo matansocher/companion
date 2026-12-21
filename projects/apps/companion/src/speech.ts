@@ -39,18 +39,37 @@ export async function localVoices() {
       .filter((v) => v.localService && /^en\b/i.test(v.lang))
       .map((v) => v.name);
   }
-  const voices = await chrome.tts.getVoices();
-  return voices.flatMap((v) =>
-    v.voiceName && !v.extensionId && v.remote === false && /^en\b/i.test(v.lang ?? '') && v.eventTypes?.includes('word') && v.eventTypes.includes('end') ? [v.voiceName] : [],
-  );
+  return chrome.runtime.sendMessage<unknown, string[]>({ type: 'companion-voices' });
 }
+
+let port: chrome.runtime.Port | undefined;
 
 export function speak(text: string, voiceName: string, rate: number, onEvent: (event: chrome.tts.TtsEvent) => void) {
   if (extension) {
-    chrome.tts.speak(text, { voiceName, rate, requiredEventTypes: ['word', 'end'], onEvent }, () => {
-      if (chrome.runtime.lastError) onEvent({ type: 'error', errorMessage: chrome.runtime.lastError.message });
+    const connection = chrome.runtime.connect({ name: 'companion-speech' });
+    port = connection;
+    // A paused utterance may outlive the MV3 worker's idle timeout.
+    const heartbeat = setInterval(() => connection.postMessage({ action: 'keepalive' }), 20000);
+    const release = () => {
+      clearInterval(heartbeat);
+      if (port === connection) port = undefined;
+    };
+    connection.onDisconnect.addListener(() => {
+      release();
+      onEvent({ type: 'interrupted', errorMessage: chrome.runtime.lastError?.message });
     });
-    return;
+    connection.onMessage.addListener((event: chrome.tts.TtsEvent) => {
+      if (['end', 'error', 'interrupted', 'cancelled'].includes(event.type)) {
+        release();
+        connection.disconnect();
+      }
+      onEvent(event);
+    });
+    connection.postMessage({ action: 'speak', text, voice: voiceName, rate });
+    return () => {
+      release();
+      connection.disconnect();
+    };
   }
   // The development page has no extension APIs. Use a local browser voice for the sample.
   const voice = speechSynthesis.getVoices().find((v) => v.localService && v.name === voiceName);
@@ -64,9 +83,10 @@ export function speak(text: string, voiceName: string, rate: number, onEvent: (e
   utterance.onend = () => onEvent({ type: 'end' });
   utterance.onerror = (e) => onEvent({ type: 'error', errorMessage: e.error });
   speechSynthesis.speak(utterance);
+  return () => speechSynthesis.cancel();
 }
 
-export function control(action: 'pause' | 'resume' | 'stop') {
-  if (extension) chrome.tts[action]();
-  else speechSynthesis[action === 'stop' ? 'cancel' : action]();
+export function control(action: 'pause' | 'resume') {
+  if (extension) port?.postMessage({ action });
+  else speechSynthesis[action]();
 }
