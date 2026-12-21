@@ -34,6 +34,7 @@ function open(selection = false) {
     window.addEventListener('pagehide', close);
   }
   root?.render(<App close={close} request={selection ? ++request : 0} range={selectionRange()} />);
+  return host;
 }
 
 if (extension) {
@@ -43,13 +44,6 @@ if (extension) {
       reply(true);
     }
   });
-} else if (import.meta.env.DEV) {
-  const toggle = document.querySelector('#toggle');
-  const onClick = () => open();
-  toggle?.addEventListener('click', onClick);
-  open();
-  import.meta.hot?.dispose(() => {
-    toggle?.removeEventListener('click', onClick);
-    close();
-  });
 }
+
+export { open, close };

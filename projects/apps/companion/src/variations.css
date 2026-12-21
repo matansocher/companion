@@ -1,0 +1,518 @@
+/* Only loaded by the design studio. The reader and gallery share this sheet. */
+:host {
+  --surface: light-dark(#fff, #101726);
+  --well: light-dark(#eef1f6, #202b3e);
+  --ink: light-dark(#172031, #f4f6fb);
+  --subtle: light-dark(#576379, #a1aec3);
+  --rule: light-dark(#d2d9e4, #354056);
+  --accent: light-dark(#f8b937, #ffda82);
+  --on-accent: #101726;
+}
+.player,
+button,
+input {
+  color-scheme: var(--studio-scheme, dark);
+}
+.player {
+  background: var(--surface);
+  color: var(--ink);
+  border-color: var(--rule);
+  box-shadow:
+    0 14px 40px #05091630,
+    0 3px 8px #05091614;
+}
+.player button {
+  color: var(--ink);
+}
+.player button:disabled,
+.handle svg:first-child {
+  color: var(--subtle);
+}
+.player button:enabled:hover {
+  background: var(--well);
+}
+.player .primary:enabled,
+.paragraph[data-active='true'] {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.player .primary:enabled:hover {
+  background: color-mix(in srgb, var(--accent), var(--ink) 10%);
+}
+footer {
+  border-color: var(--rule);
+}
+.voices button[aria-pressed='true'] {
+  border-color: var(--accent);
+}
+.handle svg:nth-child(2),
+.player .follow,
+[role='alert'] {
+  color: light-dark(var(--ink), var(--accent));
+}
+input[type='range'] {
+  accent-color: var(--accent);
+}
+progress::-webkit-progress-bar {
+  background: var(--well);
+}
+progress::-webkit-progress-value {
+  background: var(--accent);
+}
+button:focus-visible,
+input:focus-visible {
+  outline-color: var(--ink);
+}
+.player > div:not([hidden]):not([role='alert']) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: center;
+}
+.follow,
+progress {
+  grid-column: 1 / -1;
+}
+.player:has(> div[hidden]) {
+  width: min(268px, 100vw - 16px);
+}
+
+/* Ribbon: transport and portraits on one line, full-width scrubber. */
+:host([data-design='1']) {
+  --accent: light-dark(#55dfcc, #72efdb);
+  --surface: light-dark(#f5fffd, #102729);
+  & .player {
+    border-radius: 16px;
+  }
+  & .player > div:not([hidden]) {
+    grid-template-columns: 1fr auto;
+    gap: 5px 12px;
+  }
+  & footer {
+    display: contents;
+  }
+  & .transport {
+    margin: 0;
+    gap: 4px;
+    justify-content: start;
+  }
+  & .primary {
+    border-radius: 14px;
+  }
+  & label {
+    grid-column: 1 / -1;
+    padding: 0 6px;
+  }
+  & .voices {
+    gap: 0;
+  }
+}
+
+/* Vinyl: a grooved record and a separate vertical stack of controls. */
+:host([data-design='2']) {
+  --surface: light-dark(#fff6ea, #251e20);
+  --accent: #ff946f;
+  & .player {
+    border-radius: 24px;
+  }
+  & .player > div:not([hidden]) {
+    grid-template-columns: 130px 1fr;
+    gap: 8px;
+  }
+  & .transport {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    justify-items: center;
+    gap: 0;
+    margin: 10px 0 0;
+  }
+  & .transport .primary {
+    grid-row: 1;
+    grid-column: 1 / -1;
+    width: 96px;
+    height: 96px;
+    background: radial-gradient(circle, var(--accent) 36%, transparent 37%), repeating-radial-gradient(circle, #19171a 0 2px, #393337 3px 4px);
+    border: 2px solid #171418;
+    box-shadow: 0 5px 9px #0003;
+  }
+  & footer {
+    border: 0;
+    display: grid;
+    justify-items: center;
+    min-width: 0;
+    gap: 8px;
+  }
+  & label {
+    width: 100%;
+    flex-direction: column-reverse;
+    gap: 0;
+  }
+  & output {
+    width: auto;
+    font:
+      italic 26px Georgia,
+      serif;
+  }
+  & input[type='range'] {
+    width: 100%;
+    flex: none;
+  }
+}
+
+/* Keypad: tactile rectangular keys, no circular transport controls. */
+:host([data-design='3']) {
+  --surface: light-dark(#e2e2df, #26272b);
+  --well: light-dark(#fff, #414248);
+  --accent: #bdf177;
+  & .player {
+    border-radius: 12px;
+  }
+  & strong,
+  & output {
+    font:
+      600 13px ui-monospace,
+      monospace;
+  }
+  & .transport {
+    gap: 6px;
+    margin: 10px 2px 14px;
+  }
+  & .transport button {
+    height: 52px;
+    flex: 1;
+    border-radius: 8px;
+    background: var(--well);
+    box-shadow:
+      0 3px 0 #0005,
+      inset 0 1px #ffffff36;
+  }
+  & .transport button:active {
+    transform: translateY(2px);
+    box-shadow: none;
+  }
+  & .transport .primary {
+    flex: 1.6;
+  }
+  & footer {
+    border: none;
+    padding: 0 2px 3px;
+  }
+  & .voices :is(button, img) {
+    border-radius: 8px;
+  }
+  & label {
+    background: var(--well);
+    padding: 3px 8px;
+    border-radius: 7px;
+  }
+}
+
+/* Bookmark: narrow enough to sit beside a column of text. */
+:host([data-design='4']) {
+  --surface: light-dark(#f7f2ff, #241c39);
+  --accent: light-dark(#c6a3ff, #d7bfff);
+  & .player {
+    width: min(208px, 100vw - 16px);
+    border-radius: 28px;
+  }
+  & .handle svg:first-child {
+    display: none;
+  }
+  & .handle {
+    gap: 4px;
+  }
+  & strong {
+    font-size: 13px;
+  }
+  & .transport {
+    gap: 10px;
+    margin: 12px 0;
+  }
+  & .transport .primary {
+    width: 64px;
+    height: 64px;
+  }
+  & footer {
+    flex-direction: column;
+    gap: 8px;
+    padding: 8px 5px 0;
+  }
+  & .voices {
+    gap: 20px;
+  }
+  & label {
+    width: 100%;
+  }
+}
+
+/* Duet: put the speakers on either side of play. */
+:host([data-design='5']) {
+  --surface: light-dark(#fff6f8, #311d29);
+  --accent: #ff99b9;
+  & .player > div:not([hidden]) {
+    grid-template-columns: 1fr 1fr 1fr;
+    gap: 10px 0;
+    padding: 8px 4px 0;
+  }
+  & :is(footer, .transport, .voices) {
+    display: contents;
+  }
+  & .voices button {
+    grid-row: 3;
+    justify-self: center;
+    height: 54px;
+    width: 54px;
+  }
+  & .voices img {
+    height: 46px;
+    width: 46px;
+  }
+  & .transport .primary {
+    grid-area: 3 / 2;
+    width: 60px;
+    height: 60px;
+    justify-self: center;
+  }
+  & .transport button:not(.primary) {
+    grid-row: 4;
+    grid-column: 1;
+  }
+  & .transport button:last-child {
+    grid-column: 3;
+    justify-self: end;
+  }
+  & label {
+    grid-row: 4;
+    grid-column: 1 / -1;
+    margin: 0 40px;
+  }
+}
+
+/* Console: an inset instrument display above the transport. */
+:host([data-design='6']) {
+  --surface: light-dark(#e6efec, #13231f);
+  --well: light-dark(#cce6d8, #081915);
+  --accent: #59e8a6;
+  & .player {
+    border-radius: 15px;
+  }
+  & strong {
+    font:
+      600 12px ui-monospace,
+      monospace;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+  }
+  & footer {
+    order: -1;
+    padding: 8px;
+    margin-top: 6px;
+    background: var(--well);
+    border: 0;
+    border-radius: 8px;
+    gap: 12px;
+  }
+  & label {
+    flex-direction: column-reverse;
+    gap: 0;
+    align-items: stretch;
+  }
+  & output {
+    width: auto;
+    font:
+      600 24px ui-monospace,
+      monospace;
+    text-align: center;
+    color: light-dark(#164931, var(--accent));
+  }
+  & input[type='range'] {
+    flex: none;
+    height: 20px;
+  }
+  & .transport {
+    margin: 10px 0 0;
+  }
+  & .transport .primary {
+    width: 100px;
+    border-radius: 24px;
+    height: 40px;
+  }
+}
+
+/* Pocket: one small control cluster for a crowded page. */
+:host([data-design='7']) {
+  --accent: light-dark(#7dbaff, #9ecaff);
+  & .player {
+    width: min(260px, 100vw - 16px);
+    padding: 6px 10px;
+    border-radius: 18px;
+  }
+  & .player > div:not([hidden]) {
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 0 8px;
+  }
+  & .transport {
+    margin: 0;
+    gap: 0;
+  }
+  & .transport button {
+    width: 34px;
+    height: 34px;
+  }
+  & footer {
+    display: contents;
+  }
+  & .voices {
+    grid-area: 3 / 1;
+    justify-content: center;
+  }
+  & .transport {
+    grid-area: 3 / 2;
+    justify-self: end;
+  }
+  & .voices button {
+    width: 36px;
+    height: 36px;
+  }
+  & .voices img {
+    width: 28px;
+    height: 28px;
+  }
+  & label {
+    grid-column: 1 / -1;
+  }
+  & input[type='range'] {
+    height: 25px;
+  }
+}
+
+/* Orbit: an outlined dial and satellite controls. */
+:host([data-design='8']) {
+  --surface: light-dark(#f0f4ff, #151c36);
+  --accent: light-dark(#738bfc, #afbcff);
+  & .player {
+    border-radius: 36px;
+    padding: 12px 16px;
+  }
+  & .transport {
+    gap: 24px;
+    margin: 15px 0 18px;
+  }
+  & .transport .primary {
+    width: 62px;
+    height: 62px;
+    box-shadow:
+      0 0 0 5px var(--surface),
+      0 0 0 6px var(--accent);
+  }
+  & .transport button:not(.primary) {
+    border: 1px solid var(--rule);
+  }
+  & footer {
+    flex-direction: row-reverse;
+    border: none;
+    padding: 0;
+    gap: 12px;
+  }
+  & label {
+    padding: 4px 10px;
+    background: var(--well);
+    border-radius: 30px;
+  }
+  & .voices {
+    gap: 2px;
+  }
+}
+
+/* Folio: a bookish title and fine rules instead of an icon bar. */
+:host([data-design='9']) {
+  --surface: light-dark(#fffaf0, #232820);
+  --ink: light-dark(#292b23, #f5f0d9);
+  --accent: light-dark(#bcd284, #dceaa0);
+  --rule: light-dark(#bbb9a5, #53594a);
+  & .player {
+    border-radius: 5px;
+    padding: 10px 16px;
+  }
+  & .handle svg {
+    display: none;
+  }
+  & strong {
+    font:
+      italic 23px Georgia,
+      serif;
+  }
+  & .transport {
+    margin: 8px 0 0;
+    padding: 10px 0;
+    border-top: 1px solid var(--rule);
+    gap: 30px;
+  }
+  & .transport .primary {
+    background: transparent;
+    color: var(--ink);
+    border: 1px solid var(--ink);
+  }
+  & footer {
+    padding: 8px 0 0;
+    flex-direction: row-reverse;
+  }
+  & label {
+    flex-direction: row-reverse;
+  }
+  & output {
+    font:
+      italic 16px Georgia,
+      serif;
+    text-align: left;
+  }
+}
+
+/* Pop: chunky outlines and an oversized play key. */
+:host([data-design='10']) {
+  --surface: light-dark(#fff4c9, #302454);
+  --accent: #ffcc47;
+  --rule: light-dark(#342355, #c3afff);
+  & .player {
+    border-radius: 18px;
+    border: 2px solid var(--rule);
+    box-shadow: 4px 5px 0 var(--rule);
+  }
+  & strong {
+    font-weight: 850;
+    font-size: 16px;
+    letter-spacing: -0.5px;
+  }
+  & .transport {
+    margin: 9px 4px 15px;
+    gap: 10px;
+  }
+  & .transport button {
+    border: 2px solid var(--rule);
+    height: 46px;
+    width: 46px;
+  }
+  & .transport .primary {
+    order: -1;
+    flex: 1;
+    border-radius: 12px;
+    border-color: #171329;
+    box-shadow: 2px 3px #171329;
+  }
+  & footer {
+    border: 0;
+    padding: 0 4px 2px;
+  }
+  & output {
+    font-weight: 800;
+  }
+}
+
+:host(span) .player {
+  position: static;
+  margin: auto;
+  max-height: none;
+  max-width: 100%;
+  pointer-events: none;
+  animation: none;
+  zoom: 0.93;
+}

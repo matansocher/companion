@@ -12,14 +12,16 @@ Scroll manually to suspend automatic following, then press **Follow** to resume.
 To hear only a passage, select it and choose **Read with Companion** from the context
 menu or press **Option+Shift+R** on Mac. Change conflicting shortcuts at
 `chrome://extensions/shortcuts`. Click a portrait to choose a voice or preview it while idle.
-Drag the speed slider from 0.75× to 2×. Changing voice or speed restarts the sentence.
+Drag the speed slider from 0.5× to 3× in 0.05× steps. Changing voice or speed restarts the sentence.
 Only voice and speed preferences are saved.
 
 The reader uses only Karen and Daniel. No API server or keys are
 needed. Install either voice in macOS Accessibility settings. PDFs, editors,
 embedded frames and Chrome internal pages aren't supported. Automatic reading uses visible
 HTML paragraphs (`p` or `role="paragraph"`); select other text manually. `npm run dev:ui`
-opens a sample article using the browser's local speech API. The built extension uses
+opens a sample article using the browser's local speech API. Use **Compare all** to
+preview the original and ten alternative players in dark or light mode. Choosing a
+design changes the test page only. The built extension uses
 Chrome's TTS API instead. Run `node --test projects/apps/companion/tests/*.test.mjs`
 with Node 24 to check text offsets, voice discovery and playback across tabs.
 

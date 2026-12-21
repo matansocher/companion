@@ -6,7 +6,7 @@ import { capture, highlights, paragraphs, type Passage, selectionRange } from '.
 import ParagraphButtons from './ParagraphButtons';
 import { control, extension, localVoices, speak, wordAt } from './speech';
 
-const rates = [0.75, 1, 1.25, 1.5, 1.75, 2];
+const speedRange = { min: 0.5, max: 3, step: 0.05 };
 const sample = 'By the time the train reached the coast, the fog had lifted. Beyond the glass, the sea was a sheet of silver.';
 type Props = { close: () => void; request: number; range?: Range };
 type Reading = { passage?: Passage; index: number };
@@ -88,7 +88,7 @@ export default function App({ close, request, range }: Props) {
         setVoices(available);
         setVoice(available.includes(preferences.voice) ? preferences.voice : (available[0] ?? ''));
         const speed = Number(preferences.speed);
-        if (rates.includes(speed)) setRate(speed);
+        if (speed >= speedRange.min && speed <= speedRange.max) setRate(Number((Math.round(speed / speedRange.step) * speedRange.step).toFixed(2)));
       } catch (reason) {
         if (mounted) setError(String(reason));
       }
@@ -305,9 +305,7 @@ export default function App({ close, request, range }: Props) {
                 type="range"
                 aria-label="Reading speed"
                 aria-valuetext={`${speed}×`}
-                min={rates[0]}
-                max={rates.at(-1)}
-                step={0.25}
+                {...speedRange}
                 value={speed}
                 onPointerDown={() => setDraftRate(rate)}
                 onChange={(event) => (draftRate === undefined ? changeRate : setDraftRate)(event.target.valueAsNumber)}
