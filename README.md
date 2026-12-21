@@ -24,12 +24,7 @@ needed. Install either voice in macOS Accessibility settings. PDFs, editors,
 embedded frames and Chrome internal pages aren't supported. For local HTML files, enable
 **Allow access to file URLs** in Companion's extension details. Automatic reading includes
 headings, paragraphs, quotes, list items, table rows, captions and plain text blocks.
-Select other text manually. `npm run dev:ui`
-opens a sample article using the browser's local speech API. Use **Compare all** to
-preview the original and ten alternative players in dark or light mode. Choosing a
-design changes the test page only. The built extension uses
-Chrome's TTS API instead. Run `node --test projects/apps/companion/tests/*.test.mjs`
-with Node 24 to check text offsets, voice discovery and playback across tabs.
+Select other text manually.
 
 ## Repo layout
 
@@ -66,16 +61,21 @@ npm run dev:api   # run the API at http://localhost:3000
 
 After a rebuild, reload the extension in `chrome://extensions`, refresh the page and reopen the reader.
 
+`npm run dev:ui` opens a sample article using the browser's Web Speech API. Use **Compare all** to
+preview the original and ten alternative players in dark or light mode. Choosing a design changes
+the test page only. Use the unpacked extension to test Chrome TTS, toolbar injection and shortcuts.
+
 ## Scripts
 
-| Script                | Does                                                        |
-| --------------------- | ----------------------------------------------------------- |
-| `npm run build`       | Build every project                                         |
-| `npm run typecheck`   | Type-check every project                                    |
-| `npm run lint`        | ESLint (type-aware) over the repo                           |
-| `npm run format`      | Prettier over the repo (`format:check` to only check)       |
-| `npm test`            | Vitest + Testing Library                                    |
-| `npm run package:ext` | Zip the built extension into `dist/companion-extension.zip` |
+| Script                                                 | Does                                                                              |
+| ------------------------------------------------------ | --------------------------------------------------------------------------------- |
+| `npm run build`                                        | Build every project                                                               |
+| `npm run typecheck`                                    | Type-check every project                                                          |
+| `npm run lint`                                         | ESLint (type-aware) over the repo                                                 |
+| `npm run format`                                       | Prettier over the repo (`format:check` to only check)                             |
+| `npm test`                                             | Vitest + Testing Library                                                          |
+| `node --test projects/apps/companion/tests/*.test.mjs` | Separate Node tests for speech offsets, voice discovery, tab ownership and colors |
+| `npm run package:ext`                                  | Zip the built extension into `dist/companion-extension.zip`                       |
 
 ## Conventions
 

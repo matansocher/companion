@@ -11,7 +11,9 @@ Produce an implementation plan for a feature. Do not write implementation code.
 
 1. Restate what the user wants in one or two sentences.
 2. Classify the work (one or more):
-   - **Side panel UI**: components, views, state in `projects/apps/companion/src/`
+   - **Floating reader**: player, settings and page controls in `projects/apps/companion/src/`
+   - **Page and speech**: block discovery, highlighting and playback in `src/page.ts` and `src/speech.ts`
+   - **Preview only**: the sample article and design gallery in `index.html` and `src/preview.ts`
    - **Service worker**: background behavior in `projects/apps/companion/public/background.js`
    - **Manifest**: permissions, host permissions, commands, new extension pages in `projects/apps/companion/public/manifest.json`
    - **API**: routes in `projects/apps/companion-api/src/`
@@ -26,7 +28,7 @@ Read the real files; don't guess. Always read:
 - `projects/apps/companion/public/manifest.json` (current permissions)
 - `projects/apps/companion/public/background.js` (current service worker)
 
-Then read the code closest to what's being added (similar components under `src/components/`, helpers under `src/lib/`). If there's nothing similar yet, say so; the plan then sets the pattern.
+Then read the closest implementation and tests. Start with `src/ParagraphButtons.tsx` for page controls, `src/theme.ts` and `src/index.css` for the player theme, or `src/speech.ts` for the extension and preview speech paths.
 
 ## Phase 3 — List the pieces
 
@@ -60,11 +62,11 @@ Wait for answers.
 2. **Files to create**: path, purpose, main exports.
 3. **Files to modify**: path, the specific change.
 4. **Types**: the actual type definitions, including message request/response types.
-5. **Data flow**: numbered steps from user action to UI update (panel → `chrome.runtime.sendMessage` → service worker → `chrome.*` API → response → state).
+5. **Data flow**: trace the user action to the UI update. Distinguish worker-to-tab injection, one-shot voice discovery and streaming speech events. Identify any preview-only behavior.
 6. **Permissions & dependencies**: manifest changes and why; packages.
 7. **Order**: types → service worker → helpers → components → wiring → tests.
 8. **Tests**: what each test file covers and which `chrome.*` calls it stubs.
-9. **Verification**: `npm run typecheck`, `npm run lint`, `npm test`, `npm run build:ui`, then what to click in the side panel after reloading.
+9. **Verification**: follow the checks in `AGENTS.md`. Describe how to exercise the change on a regular page after reloading the unpacked extension, not just in the preview.
 
 ## Rules
 

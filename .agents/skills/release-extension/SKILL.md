@@ -19,12 +19,13 @@ Releases are automatic: on push to `main`, semantic-release (`release.config.cjs
    npm run lint
    npm run format:check
    npm test
+   node --test projects/apps/companion/tests/*.test.mjs
    npm run build:ui
    ```
 
 3. **Manifest sanity** on `dist/apps/companion/manifest.json`:
    - `manifest_version` is 3; `version` matches `package.json`.
-   - Every file it references exists in `dist/apps/companion` (icons, `background.js`, `side_panel.default_path`).
+   - Check the icons and service worker referenced by the manifest. Also verify `dist/apps/companion/reader.js` exists: `background.js` injects it by filename, so checking manifest paths alone misses it.
    - List the permissions and host permissions so the user sees what installs will ask for.
 
 4. **Package**: `npm run package:ext` → `dist/companion-extension.zip`.
