@@ -14,11 +14,7 @@
   "importOrderSeparation": false,
   "importOrderSortSpecifiers": true,
   "importOrderCaseInsensitive": true,
-  "importOrder": [
-    "<THIRD_PARTY_MODULES>",
-    "^@companion/(.*)$",
-    "^[./]"
-  ],
+  "importOrder": ["<THIRD_PARTY_MODULES>", "^@companion/(.*)$", "^[./]"],
   "overrides": [
     {
       "files": "*.json",

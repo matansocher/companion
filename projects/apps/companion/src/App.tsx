@@ -12,11 +12,6 @@ const sample = 'By the time the train reached the coast, the fog had lifted. Bey
 type Props = { close: () => void; request: number; range?: Range };
 type Reading = { passage?: Passage; index: number };
 
-function save(key: string, value: string | number) {
-  if (extension) return chrome.storage.local.set({ [key]: value });
-  localStorage.setItem(key, String(value));
-}
-
 function clamp(element: HTMLElement, x: number, y: number) {
   element.style.left = `${Math.max(8, Math.min(x, innerWidth - element.offsetWidth - 8))}px`;
   element.style.top = `${Math.max(8, Math.min(y, innerHeight - element.offsetHeight - 8))}px`;
@@ -45,6 +40,14 @@ export default function App({ close, request, range }: Props) {
   const position = active ? items.indexOf(active) : -1;
   const line = reading && passage?.lines[reading.index];
   const playing = !!reading && !paused;
+
+  function save(key: string, value: string | number) {
+    if (extension) {
+      chrome.storage.local.set({ [key]: value }).catch((reason: unknown) => setError(String(reason)));
+    } else {
+      localStorage.setItem(key, String(value));
+    }
+  }
 
   function stop(message = '') {
     setReading(undefined);
@@ -85,11 +88,11 @@ export default function App({ close, request, range }: Props) {
     async function load() {
       try {
         const installed = await localVoices();
-        const preferences = extension ? await chrome.storage.local.get(['voice', 'speed', 'background', 'accent']) : localStorage;
+        const preferences: Record<string, unknown> = extension ? await chrome.storage.local.get(['voice', 'speed', 'background', 'accent']) : localStorage;
         if (!mounted) return;
         const available = ['Karen', 'Daniel'].filter((name) => installed.includes(name));
         setVoices(available);
-        setVoice(available.includes(preferences.voice) ? preferences.voice : (available[0] ?? ''));
+        setVoice(available.find((name) => name === preferences.voice) ?? available[0] ?? '');
         setColors(readColors(preferences.background, preferences.accent));
         const speed = Number(preferences.speed);
         if (speed >= speedRange.min && speed <= speedRange.max) setRate(Number((Math.round(speed / speedRange.step) * speedRange.step).toFixed(2)));
@@ -97,11 +100,12 @@ export default function App({ close, request, range }: Props) {
         if (mounted) setError(String(reason));
       }
     }
-    load();
-    if (!extension) speechSynthesis.addEventListener('voiceschanged', load);
+    const refreshVoices = () => void load();
+    refreshVoices();
+    if (!extension) speechSynthesis.addEventListener('voiceschanged', refreshVoices);
     return () => {
       mounted = false;
-      speechSynthesis.removeEventListener('voiceschanged', load);
+      if (!extension) speechSynthesis.removeEventListener('voiceschanged', refreshVoices);
     };
   }, []);
 
@@ -236,9 +240,12 @@ export default function App({ close, request, range }: Props) {
       if (colors[key] !== next[key]) save(key, next[key]);
     }
   }
-  const action = reading ? (paused ? 'Resume' : 'Pause') : selection ? 'Read selection' : 'Read from here';
+  const idleAction = selection ? 'Read selection' : 'Read from here';
+  const playbackAction = paused ? 'Resume' : 'Pause';
+  const action = reading ? playbackAction : idleAction;
   const speed = draftRate ?? rate;
-  const message = error || (voices?.length === 0 ? 'Install Karen or Daniel in macOS Accessibility settings.' : !reading && !selection && !items.length ? 'Select text to start reading.' : '');
+  const emptyMessage = !reading && !selection && !items.length ? 'Select text to start reading.' : '';
+  const message = error || (voices?.length === 0 ? 'Install Karen or Daniel in macOS Accessibility settings.' : emptyMessage);
   return (
     <div style={themeStyle(colors)}>
       {voice && <ParagraphButtons items={items} active={active} playing={playing} onPlay={(item) => (item === active ? toggle() : start(item))} />}

@@ -38,9 +38,9 @@ function open(selection = false) {
 }
 
 if (extension) {
-  chrome.runtime.onMessage.addListener((message, sender, reply) => {
-    if (sender.id === chrome.runtime.id && message.type === 'companion-open') {
-      open(message.selection);
+  chrome.runtime.onMessage.addListener((message: unknown, sender, reply) => {
+    if (sender.id === chrome.runtime.id && message && typeof message === 'object' && 'type' in message && message.type === 'companion-open') {
+      open('selection' in message && message.selection === true);
       reply(true);
     }
   });

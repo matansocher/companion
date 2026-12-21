@@ -1,0 +1,32 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(npm run build:ui)",
+      "Bash(npm run build)",
+      "Bash(npm run typecheck)",
+      "Bash(npm run lint)",
+      "Bash(npm run lint:fix)",
+      "Bash(npm test)",
+      "Bash(npm run test)",
+      "Bash(npm run format)",
+      "Bash(npm run format:check)",
+      "Bash(npm run package:ext)",
+      "Bash(npx nx *)"
+    ]
+  },
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Write|Edit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "jq -r \".tool_input.file_path // .tool_response.filePath // empty\" | { read -r f; case \"$f\" in */projects/apps/companion/*) cd \"$CLAUDE_PROJECT_DIR\" && npm run build:ui --silent >/dev/null 2>&1 || echo \"{\\\"systemMessage\\\":\\\"Companion extension build failed; run npm run build:ui to see why\\\"}\";; esac; }",
+            "timeout": 120,
+            "statusMessage": "Rebuilding the extension..."
+          }
+        ]
+      }
+    ]
+  }
+}
