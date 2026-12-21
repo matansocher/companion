@@ -53,7 +53,7 @@
     "@semantic-release/git": "^11.0.1",
     "@tailwindcss/vite": "^4.1.18",
     "@testing-library/dom": "^10.4.2",
-    "@testing-library/jest-dom": "^6.9.1",
+    "@testing-library/jest-dom": "^8.0.0",
     "@testing-library/react": "^16.3.3",
     "@trivago/prettier-plugin-sort-imports": "^6.0.2",
     "@types/chrome": "^0.0.300",
@@ -78,6 +78,6 @@
     "typescript": "~5.9.3",
     "typescript-eslint": "^8.46.4",
     "vite": "^7.2.4",
-    "vitest": "^4.1.12"
+    "vitest": "^5.1.2"
   }
 }
