@@ -1,8 +1,9 @@
-import { AudioLines, Pause, Play, RotateCcw, ScanLine, Square } from 'lucide-react';
+import { AudioLines, Check, Pause, Play, RotateCcw, ScanLine, Square } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { control, extension, localVoices, type Sentence, speak, splitText, type Word, wordAt } from './speech';
 
 const sample = 'By the time the train reached the coast, the fog had lifted. Beyond the glass, the sea was a sheet of silver.';
+const sampleLines = splitText(sample);
 const rates = [0.75, 1, 1.25, 1.5, 1.75, 2];
 
 type Request = { type: string; windowId: number; tabId: number; documentId: string; id?: string; error?: string };
@@ -129,26 +130,38 @@ function App() {
   function toggle() {
     if (!line) {
       setError('');
-      setLines(splitText(sample));
+      setLines(sampleLines);
     } else {
       control(paused ? 'resume' : 'pause');
       setPaused(!paused);
     }
   }
 
+  const sampling = lines === sampleLines;
+  function chooseVoice(name: string) {
+    setPreferred(name);
+    localStorage.setItem('voice', name);
+    if (!line || sampling) {
+      setError('');
+      setIndex(0);
+      setLines(sampleLines);
+    }
+    restart();
+  }
+
   const action = !line ? 'Play sample' : paused ? 'Resume' : 'Pause';
-  const text = line?.text ?? sample;
-  const highlight = line ? word : wordAt(sample, sample.indexOf('coast'));
+  const text = sampling ? sample : line?.text ?? sample;
+  const highlight = sampling && word ? { start: line.offset + word.start, end: line.offset + word.end } : line ? word : wordAt(sample, sample.indexOf('coast'));
   return (
     <main className="mx-auto flex min-h-full max-w-lg flex-col px-6 py-6">
       <header className="flex items-center gap-2 font-semibold">
         <AudioLines className="text-amber-200" aria-hidden /> Companion
         <span className="ml-auto text-xs font-normal text-slate-300">On this Mac</span>
       </header>
-      <section className="my-auto py-9">
+      <section className="my-auto py-5">
         <h1 className="text-2xl font-semibold tracking-tight">{line ? (paused ? 'Paused' : 'Reading aloud') : 'Read along'}</h1>
         <p className="mt-2 text-slate-300">
-          {line ? (
+          {line && !sampling ? (
             `Sentence ${index + 1} of ${lines.length}`
           ) : (
             <>
@@ -156,7 +169,7 @@ function App() {
             </>
           )}
         </p>
-        <div className="passage my-7" dir="auto">
+        <div className="passage my-5" dir="auto">
           {highlight ? (
             <>
               {text.slice(0, highlight.start)}
@@ -198,25 +211,9 @@ function App() {
           {error || (voices?.length === 0 && 'No compatible local voice. Install an English voice in Mac Accessibility settings, then reopen Companion.')}
         </div>
       </section>
-      <footer className="flex flex-wrap gap-3 border-t border-slate-700 pt-5">
-        <label className="min-w-0 flex-[3_1_8rem]">
-          English voice
-          <select
-            value={voice ?? ''}
-            disabled={!voice}
-            onChange={(e) => {
-              setPreferred(e.target.value);
-              localStorage.setItem('voice', e.target.value);
-              restart();
-            }}
-          >
-            {!voice && <option value="">{voices ? 'Unavailable' : 'Loading…'}</option>}
-            {voices?.map((name) => (
-              <option key={name}>{name}</option>
-            ))}
-          </select>
-        </label>
-        <label className="flex-[1_1_5rem]">
+      <footer className="grid grid-cols-[1fr_auto] items-center gap-3 border-t border-slate-700 pt-4">
+        <h2 className="font-semibold">{line && !sampling ? 'English voices' : 'Try a voice'}</h2>
+        <label className="flex items-center gap-2">
           Speed
           <select
             value={rate}
@@ -233,6 +230,15 @@ function App() {
             ))}
           </select>
         </label>
+        <div role="group" aria-label="English voices" className="voices col-span-full grid max-h-[30vh] grid-cols-2 gap-1 overflow-y-auto p-1">
+          {!voices && 'Loading voices…'}
+          {voices?.map((name) => (
+            <button key={name} aria-pressed={voice === name} onClick={() => chooseVoice(name)}>
+              {voice === name ? <Check size={16} aria-hidden /> : <Play size={14} aria-hidden />}
+              {name}
+            </button>
+          ))}
+        </div>
       </footer>
     </main>
   );

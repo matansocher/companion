@@ -49,10 +49,24 @@ label {
   color: #bdc9dd;
   font-size: 13px;
 }
+.voices button {
+  justify-content: start;
+  padding: 6px 10px;
+  border-radius: 8px;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.voices svg {
+  flex-shrink: 0;
+}
+.voices button[aria-pressed='true'] {
+  color: #ffda82;
+  background: #ffda821a;
+  font-weight: 600;
+}
 select {
   display: block;
   width: 100%;
-  margin-top: 6px;
   background: #182338;
   color: #f0f4fa;
   font-size: 14px;

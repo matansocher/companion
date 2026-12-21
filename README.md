@@ -7,7 +7,8 @@ Select English text on a regular web page and choose **Read with Companion** fro
 context menu or press **Option+Shift+R** on Mac. Change conflicting shortcuts at
 `chrome://extensions/shortcuts`. Keep the panel open during playback. Scrolling manually
 suspends following; choose **Follow again** to return. Changing voice or speed restarts
-the sentence. Only those preferences are saved.
+the sentence. When not reading a page, click any voice button to hear the same sample
+from the beginning and select that voice. Only voice and speed preferences are saved.
 
 The reader uses installed English voices with word events. No API server or keys are
 needed. Install additional voices in macOS Accessibility settings. PDFs, editors,
