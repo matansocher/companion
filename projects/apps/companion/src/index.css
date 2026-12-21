@@ -1,22 +1,315 @@
-@import 'tailwindcss';
-
-html,
-body,
-#root {
-  height: 100%;
-  margin: 0;
+:host {
+  --surface: #101726;
+  --ink: #f4f6fb;
+  --well: #202b3e;
+  --rule: #354056;
+  --subtle: #8996ad;
+  --accent: #ffda82;
+  --on-accent: #101726;
+}
+* {
+  box-sizing: border-box;
+}
+.player,
+dialog,
+button,
+input {
+  font:
+    500 13px/1.35 system-ui,
+    sans-serif;
+  color: var(--ink);
+  letter-spacing: normal;
+  pointer-events: auto;
+  color-scheme: dark;
+}
+.player {
+  position: absolute;
+  right: 24px;
+  bottom: 24px;
+  width: min(304px, 100vw - 16px);
+  height: fit-content;
+  max-height: calc(100vh - 16px);
+  overflow: auto;
+  background: var(--surface);
+  border: 1px solid var(--rule);
+  box-shadow:
+    0 14px 40px #080f2230,
+    0 3px 8px #080f2226;
+  border-radius: 22px;
+  padding: 10px;
+  user-select: none;
+  direction: ltr;
+  text-align: left;
+}
+header,
+.handle,
+button,
+.transport,
+footer,
+.voices,
+label {
+  display: flex;
+  align-items: center;
+}
+header {
+  gap: 2px;
+}
+.handle {
+  flex: 1;
+  gap: 7px;
+  cursor: grab;
+  touch-action: none;
+  min-height: 34px;
+}
+.handle:active {
+  cursor: grabbing;
+}
+.handle svg:first-child {
+  color: var(--subtle);
+}
+.handle svg:nth-child(2) {
+  color: var(--accent);
+}
+strong {
+  font-weight: 650;
+  font-size: 14px;
+  letter-spacing: -0.25px;
+}
+button {
+  justify-content: center;
+  cursor: pointer;
+  background: transparent;
+  border: 0;
+  color: var(--ink);
+  border-radius: 50%;
+  height: 34px;
+  min-width: 34px;
   padding: 0;
 }
-
-body {
-  background-color: #0c1222;
-  color: #f0f4fa;
-  font-family:
-    system-ui,
-    -apple-system,
-    BlinkMacSystemFont,
-    'Segoe UI',
-    Roboto,
-    sans-serif;
-  font-size: 14px;
+button svg {
+  width: 18px;
+  height: 18px;
+}
+button:disabled {
+  color: var(--subtle);
+  cursor: default;
+}
+button:hover:enabled {
+  background: var(--well);
+  color: var(--ink);
+}
+button:focus-visible,
+input:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 1px;
+}
+.transport {
+  justify-content: center;
+  gap: 20px;
+  margin: 10px 0 16px;
+}
+.transport button {
+  height: 38px;
+  width: 38px;
+}
+.transport .primary {
+  height: 48px;
+  width: 48px;
+}
+.primary:enabled,
+.paragraph[data-active='true'] {
+  background: var(--accent);
+  color: var(--on-accent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 25%, transparent);
+}
+button.primary:hover:enabled,
+button.paragraph:hover:enabled {
+  background: color-mix(in srgb, var(--accent), var(--ink) 10%);
+  color: var(--on-accent);
+}
+.primary svg,
+.paragraph svg {
+  fill: currentColor;
+}
+.transport .primary svg {
+  height: 21px;
+  width: 21px;
+}
+.follow {
+  padding: 0 9px;
+  font-size: 12px;
+  gap: 4px;
+  border-radius: 10px;
+  border: 1px solid var(--rule);
+}
+.player .follow:enabled[aria-pressed='true'] {
+  background: color-mix(in srgb, var(--accent) 15%, var(--surface));
+  border-color: var(--accent);
+}
+.player .follow:enabled[aria-pressed='false'] {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.follow svg {
+  width: 14px;
+}
+progress {
+  display: block;
+  width: calc(100% - 18px);
+  height: 3px;
+  margin: 4px 9px;
+  appearance: none;
+  border: none;
+}
+progress::-webkit-progress-bar {
+  background: var(--rule);
+  border-radius: 4px;
+}
+progress::-webkit-progress-value {
+  background: var(--accent);
+  border-radius: 4px;
+}
+footer {
+  gap: 16px;
+  padding: 10px 6px 2px;
+  border-top: 1px solid var(--rule);
+}
+dialog {
+  width: min(268px, 100vw - 24px);
+  padding: 14px 18px;
+  border: 1px solid var(--rule);
+  border-radius: 20px;
+  background: var(--surface);
+  box-shadow: 0 16px 56px #05091650;
+  direction: ltr;
+}
+dialog::backdrop {
+  background: #080e1c55;
+  pointer-events: auto;
+}
+.settings-title,
+dialog label {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.settings-title strong {
+  font-size: 16px;
+}
+dialog label {
+  height: 48px;
+  border-top: 1px solid var(--rule);
+  cursor: pointer;
+}
+dialog input[type='color'] {
+  width: 42px;
+  height: 28px;
+  padding: 2px;
+  border: 1px solid var(--subtle);
+  border-radius: 9px;
+  background: transparent;
+  cursor: pointer;
+}
+dialog input::-webkit-color-swatch-wrapper {
+  padding: 0;
+}
+dialog input::-webkit-color-swatch {
+  border: none;
+  border-radius: 6px;
+}
+.reset {
+  width: 100%;
+  margin-top: 8px;
+  background: var(--well);
+  border-radius: 10px;
+}
+.voices {
+  gap: 24px;
+  justify-content: center;
+  padding: 14px 0 20px;
+}
+.voices button {
+  position: relative;
+  width: 60px;
+  height: 60px;
+  border: 2px solid transparent;
+}
+.voices img {
+  width: 50px;
+  height: 50px;
+  border-radius: 50%;
+}
+.voices button[aria-pressed='true'] {
+  border-color: var(--accent);
+}
+.voices button svg {
+  position: absolute;
+  right: -3px;
+  bottom: -1px;
+  padding: 2px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--on-accent);
+  stroke-width: 3;
+}
+label {
+  flex: 1;
+  min-width: 0;
+  gap: 6px;
+}
+input[type='range'] {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  height: 34px;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+output {
+  width: 40px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+[role='alert'] {
+  font-size: 12px;
+  color: var(--ink);
+  margin: 9px 6px 3px;
+}
+.paragraph {
+  position: absolute;
+  background: var(--surface);
+  color: var(--accent);
+  box-shadow: 0 2px 9px #080f2238;
+  border: 1px solid #ffffff47;
+  min-width: 30px;
+  height: 30px;
+}
+.paragraph svg {
+  width: 14px;
+  height: 14px;
+}
+@media (max-width: 350px) {
+  .player {
+    right: 8px;
+    bottom: 8px;
+  }
+  .handle {
+    gap: 3px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .player {
+    animation: open-reader 160ms ease-out;
+  }
+  button {
+    transition:
+      background-color 120ms,
+      color 120ms;
+  }
+  @keyframes open-reader {
+    from {
+      opacity: 0.5;
+      transform: translateY(5px);
+    }
+  }
 }

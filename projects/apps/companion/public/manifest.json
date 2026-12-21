@@ -2,10 +2,13 @@
   "manifest_version": 3,
   "name": "Companion",
   "version": "1.0.0",
-  "description": "Your companion side panel extension",
-  "permissions": ["sidePanel"],
-  "side_panel": {
-    "default_path": "index.html"
+  "description": "Listen to English paragraphs and selections with on-device voices and word highlighting.",
+  "permissions": ["activeTab", "scripting", "contextMenus", "tts", "storage"],
+  "commands": {
+    "read-selection": {
+      "suggested_key": { "default": "Alt+Shift+R" },
+      "description": "Read selected text with Companion"
+    }
   },
   "background": {
     "service_worker": "background.js"

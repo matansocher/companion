@@ -1,16 +1,45 @@
-# Companion
+# Companion reader
 
-A Chrome extension (Manifest V3) that opens as a side panel. The UI is React + Vite + Tailwind, organized as an Nx monorepo with a small Express API alongside it.
+A Manifest V3 Chrome extension that reads pages aloud with local Mac voices and highlights each spoken word. See [Setup](#setup) to install it.
+
+## Using the reader
+
+Click the Companion toolbar icon on a regular web page to open or close the floating player.
+Drag its header to move it, minimize to keep listening, or close to stop and remove the controls.
+Hover over a heading or paragraph and click its play button, or focus it with Tab and press Enter.
+Reading continues in page order, including dynamically added text.
+Scroll manually to suspend automatic following, then press **Follow** beside the speed
+slider to return to the spoken word. Press it again to turn following off.
+
+To hear only a passage, select it and choose **Read with Companion** from the context
+menu or press **Option+Shift+R** on Mac. Change conflicting shortcuts at
+`chrome://extensions/shortcuts`. Open **Settings** using the gear to choose a voice by
+portrait, preview it while idle, or change the background and accent colors. The accent
+also highlights the current word. **Reset colors** restores navy and yellow.
+Drag the speed slider from 0.5× to 3× in 0.05× steps. Changing voice or speed restarts the sentence.
+Only voice, speed and color preferences are saved locally.
+
+The reader uses only Karen and Daniel. No API server or keys are
+needed. Install either voice in macOS Accessibility settings. PDFs, editors,
+embedded frames and Chrome internal pages aren't supported. For local HTML files, enable
+**Allow access to file URLs** in Companion's extension details. Automatic reading includes
+headings, paragraphs, quotes, list items, table rows, captions and plain text blocks.
+Select other text manually. `npm run dev:ui`
+opens a sample article using the browser's local speech API. Use **Compare all** to
+preview the original and ten alternative players in dark or light mode. Choosing a
+design changes the test page only. The built extension uses
+Chrome's TTS API instead. Run `node --test projects/apps/companion/tests/*.test.mjs`
+with Node 24 to check text offsets, voice discovery and playback across tabs.
 
 ## Repo layout
 
-| Path                          | What it is                                                                     |
-| ----------------------------- | ------------------------------------------------------------------------------ |
-| `projects/apps/companion`     | The extension: side panel UI (`src/`), manifest and service worker (`public/`) |
-| `projects/apps/companion-api` | Express API skeleton (`/health` only)                                          |
-| `projects/libs/shared`        | Types shared by the UI and the API (`@companion/shared`)                       |
-| `scripts/`                    | Packaging and release helpers                                                  |
-| `.agents/skills/`             | Skills for AI coding agents (`.claude/skills` points here)                     |
+| Path                          | What it is                                                                       |
+| ----------------------------- | -------------------------------------------------------------------------------- |
+| `projects/apps/companion`     | The extension: floating reader (`src/`), manifest and service worker (`public/`) |
+| `projects/apps/companion-api` | Express API skeleton (`/health` only)                                            |
+| `projects/libs/shared`        | Types shared by the UI and the API (`@companion/shared`)                         |
+| `scripts/`                    | Packaging and release helpers                                                    |
+| `.agents/skills/`             | Skills for AI coding agents (`.claude/skills` points here)                       |
 
 ## Setup
 
@@ -25,7 +54,7 @@ Then load the extension in Chrome:
 
 1. Open `chrome://extensions` and turn on **Developer mode**.
 2. Click **Load unpacked** and choose `dist/apps/companion`.
-3. Click the Companion icon in the toolbar to open the side panel.
+3. Click the Companion icon on a regular web page to open the reader.
 
 ## Development
 
@@ -35,7 +64,7 @@ npm run dev:ui    # run the UI in a normal browser tab at http://localhost:4200 
 npm run dev:api   # run the API at http://localhost:3000
 ```
 
-After a rebuild, click the reload icon on the extension's card in `chrome://extensions` and reopen the side panel.
+After a rebuild, reload the extension in `chrome://extensions`, refresh the page and reopen the reader.
 
 ## Scripts
 
