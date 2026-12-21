@@ -8,7 +8,7 @@ This file holds conventions and workflow. Setup and scripts for humans live in `
 
 ## TL;DR for a fresh agent
 
-- **What this is:** a Chrome extension (Manifest V3) that opens as a **side panel**. React 19 + Vite + Tailwind 4, in an Nx monorepo.
+- **What this is:** a Manifest V3 Chrome extension that reads selected text or page blocks aloud with local macOS voices and highlights the current word. The floating React player runs in a Shadow DOM on the active page.
 - **Extension source:** `projects/apps/companion`. UI code in `src/`; `public/` holds `manifest.json`, the service worker `background.js` and icons, copied as-is into the build.
 - **Build output:** `dist/apps/companion`. This is the folder Chrome loads with "Load unpacked".
 - **API:** `projects/apps/companion-api` is an Express skeleton with only `GET /health`. The extension does not call it today.
@@ -38,6 +38,7 @@ This file holds conventions and workflow. Setup and scripts for humans live in `
 
 - After a code change run `npm run typecheck`, `npm run lint` and `npm test`, and fix what your change broke.
 - After a change to the extension, run `npm run build:ui` so the user can reload it in Chrome.
+- For reader changes, also run `node --test projects/apps/companion/tests/*.test.mjs`. This suite is separate from `npm test`.
 
 ### 5. Never commit unless asked
 
@@ -58,10 +59,17 @@ projects/
   apps/
     companion/          # the extension
       public/           # manifest.json, background.js (service worker), icons
-      src/              # side panel UI (React)
-        main.tsx        # entry
-        App.tsx         # root component
+      index.html        # development article and design gallery, not an extension page
+      src/
+        main.tsx        # create and remove the Shadow DOM host
+        App.tsx         # player, settings and playback state
+        ParagraphButtons.tsx # hover and keyboard controls for page blocks
+        page.ts         # block discovery, selection, DOM ranges and highlights
+        speech.ts       # text segmentation, voice discovery and speech transport
+        theme.ts        # preference validation and contrast
+        preview.ts      # development gallery only
         *.test.tsx      # Vitest + Testing Library tests, next to the code
+      tests/            # Node tests for speech, service worker and theme
     companion-api/      # Express skeleton (GET /health)
   libs/
     shared/             # @companion/shared types
@@ -75,12 +83,12 @@ Put new UI code under `src/components/` (components), `src/lib/` (helpers, chrom
 
 ## Chrome extension rules
 
-- **Manifest V3, side panel only.** The panel page is `index.html` (from `projects/apps/companion/index.html`). Changes to `public/manifest.json` need a rebuild and a reload in `chrome://extensions`.
-- **Minimal permissions.** The manifest currently asks only for `sidePanel`. Every new permission or `host_permissions` entry must be justified by a feature; use the `add-permission` skill.
+- **Inject on demand.** Toolbar clicks, the selection menu and the `read-selection` command reach `background.js`. It sends `companion-open` to the top frame, injecting `reader.js` only if no listener exists. Keep the Vite IIFE filename stable and reuse the existing player.
+- **Minimal permissions.** `activeTab` and `scripting` enable user-initiated injection, `contextMenus` adds the selection action, `tts` provides speech and `storage` saves preferences. There are no persistent host permissions. Use `add-permission` before expanding access.
 - **`background.js` is a service worker.** No DOM, no `window`, no `localStorage`. It is killed when idle, so never keep state in module variables you can't lose; persist to `chrome.storage`. Register listeners at the top level synchronously.
-- **Side panel ↔ service worker** talk with `chrome.runtime.sendMessage` / `chrome.runtime.onMessage`. Give every message a string `type`, define request/response types in TypeScript on the UI side, and return `true` from the listener when you respond asynchronously.
-- **`chrome.*` isn't available in `npm run dev:ui`** (a normal browser tab). Wrap chrome calls so the UI degrades instead of crashing there.
-- **Deterministic file names.** `vite.config.ts` emits `assets/[name].js`; keep it that way, since the manifest and HTML reference fixed paths.
+- **Speech ownership.** `companion-voices` is a one-shot runtime message. Playback uses a `companion-speech` port for commands and TTS events. Only the current owner may control Chrome's shared speech queue; ignore stale events and disconnects from other tabs.
+- **Keep reading local.** Use Karen or Daniel with word and end events. Store only voice, speed and colors in `chrome.storage.local`, never page text. The development preview uses Web Speech and `localStorage` instead.
+- **Protect the host page.** Map UTF-16 speech offsets back to the original text nodes with ranges and CSS Custom Highlights. Don't wrap words or rewrite page markup. Clean up highlights, listeners and temporary tab stops on close.
 - **CSP:** MV3 forbids remote code and `eval`. Bundle everything; don't load scripts from CDNs.
 
 ---
@@ -94,7 +102,7 @@ Put new UI code under `src/components/` (components), `src/lib/` (helpers, chrom
 - **No nested ternaries** (ESLint enforces it). Use early returns or a lookup.
 - **async/await**, not `.then` chains. Handle errors explicitly; don't swallow them.
 - **React:** function components and hooks. Follow the rules-of-hooks lint rules; don't call `setState` synchronously inside an effect.
-- **Styling:** Tailwind utility classes. Global CSS only in `src/index.css`.
+- **Styling:** `src/index.css` is adopted inside the reader's shadow root. Keep sample-page styles in `preview.css` and gallery variants in `variations.css`; neither ships in the injected player.
 - **Imports** are sorted by Prettier (third-party, then `@companion/*`, then relative). Don't hand-order them.
 - Unused variables/params are errors; prefix with `_` if one must stay.
 
@@ -121,9 +129,10 @@ Single project: `npx nx <target> <project>`, e.g. `npx nx test companion`.
 ## Testing
 
 - Vitest + Testing Library + jsdom, configured in `projects/apps/companion/vite.config.ts`. `src/test-setup.ts` loads the jest-dom matchers.
-- Tests sit next to the code as `*.test.ts(x)`. Import `describe`/`it`/`expect` from `vitest` (no globals).
+- Vitest tests sit next to the code as `*.test.ts(x)`. Import `describe`/`it`/`expect` from `vitest` (no globals). The standalone `tests/*.test.mjs` files use `node:test`.
 - Query by role and accessible name (`getByRole('button', { name: 'Save' })`), not by class or test id.
 - Mock `chrome.*` per test with `vi.stubGlobal('chrome', …)`; never rely on a real browser API.
+- Verify injection, speech timing and highlights in the unpacked extension on a regular page. The preview cannot validate Chrome permissions, service-worker messaging or cross-tab playback.
 
 ---
 
