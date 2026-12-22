@@ -1,24 +1,7 @@
-import type { AudioChunk, Result } from './kokoro.ts';
+import { type AudioChunk, download, type Result } from './kokoro.ts';
 
 function createWorker() {
   return new Worker(new URL('./kokoro.worker.ts', import.meta.url), { type: 'module' });
-}
-
-export function download(update: (progress: number) => void) {
-  return new Promise<void>((resolve, reject) => {
-    const worker = createWorker();
-    worker.onerror = (event) => {
-      worker.terminate();
-      reject(new Error(event.message || 'Voice installer failed to start.'));
-    };
-    worker.onmessage = ({ data }: MessageEvent<Result>) => {
-      if ('progress' in data) return update(data.progress);
-      worker.terminate();
-      if ('ready' in data) resolve();
-      else reject(new Error('error' in data ? data.error : 'Voice installation failed.'));
-    };
-    worker.postMessage({ action: 'install' });
-  });
 }
 
 // HTMLAudioElement preserves pitch when playback speed changes.

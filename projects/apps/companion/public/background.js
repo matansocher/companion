@@ -51,13 +51,10 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
     return;
   }
   if (message.type === 'kokoro-status' && sender.tab) {
-    caches.match('https://companion.invalid/kokoro-ready', { cacheName: modelCache }).then(
-      (file) => respond(!!file),
-      (error) => {
-        console.error('Could not check Kokoro installation:', error);
-        respond(false);
-      },
-    );
+    cachedFiles().then(respond, (error) => {
+      console.error('Could not check Kokoro installation:', error);
+      respond([]);
+    });
     return true;
   }
   if (message.type === 'kokoro-remove' && sender.tab) {
@@ -74,6 +71,12 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
   });
   return true;
 });
+
+async function cachedFiles() {
+  if (!(await caches.has(modelCache))) return [];
+  const cache = await caches.open(modelCache);
+  return (await cache.keys()).map((request) => request.url);
+}
 
 async function ensureAudio() {
   if (creating) return creating;

@@ -185,6 +185,17 @@ export default function App({ close, request, range }: Props) {
   const followWord = useEffectEvent(() => {
     if (following) marks.current?.follow();
   });
+  const checkVoiceFiles = useEffectEvent(async () => {
+    try {
+      if (!(await hasAI())) {
+        const remaining = voices?.filter((name) => !aiVoices.includes(name)) ?? [];
+        setVoices(remaining);
+        setVoice((current) => (aiVoices.includes(current) ? (remaining[0] ?? '') : current));
+      }
+    } catch (reason) {
+      setError(String(reason));
+    }
+  });
   useEffect(() => {
     if (!reading || !voice) return;
     let live = true;
@@ -212,6 +223,7 @@ export default function App({ close, request, range }: Props) {
         else advance();
       } else if (['error', 'cancelled', 'interrupted'].includes(event.type)) {
         live = false;
+        if (event.type === 'error' && aiVoices.includes(voice)) void checkVoiceFiles();
         stop(event.errorMessage || 'Playback interrupted. Press play to restart.');
       }
     });
@@ -253,10 +265,11 @@ export default function App({ close, request, range }: Props) {
     setDownload(0);
     try {
       await installAI(setDownload);
+      setError('');
       setVoices((current) => [...new Set([...(current ?? []), ...aiVoices])]);
       if (!voice) setVoice(aiVoices[0]);
     } catch (reason) {
-      setVoiceError(`${String(reason)} Check your connection and retry.`);
+      setVoiceError(reason instanceof Error ? reason.message : String(reason));
     } finally {
       setDownload(undefined);
     }

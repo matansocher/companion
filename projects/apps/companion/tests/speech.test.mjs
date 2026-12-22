@@ -1,7 +1,15 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { wordTimes } from '../src/kokoro.ts';
+import { assets, base, completeInstall, wordTimes } from '../src/kokoro.ts';
 import { splitText, wordAt } from '../src/speech.ts';
+
+test('an old ready marker cannot hide a missing model, voice or tokenizer', () => {
+  const files = Object.keys(assets).map((path) => base + path);
+  assert.equal(completeInstall(files), true);
+  for (const missing of files) {
+    assert.equal(completeInstall(['https://companion.invalid/kokoro-ready', ...files.filter((file) => file !== missing)]), false);
+  }
+});
 
 test('Kokoro word cues account for padding and punctuation without shifting UTF-16 offsets', () => {
   const text = '🌊 sea, sea';
