@@ -58,6 +58,7 @@ let active: ReturnType<typeof playback> | undefined;
 type SentenceAudio = { text: string; voice: string; chunks: AudioChunk[]; finished: boolean; error?: string };
 const buffer: SentenceAudio[] = [];
 let expiry: number | undefined;
+let handoff: { media: NonNullable<ReturnType<typeof mediaControls>>; paused: boolean } | undefined;
 
 export function warmAudio() {
   return new Promise<void>((resolve, reject) => {
@@ -70,8 +71,37 @@ export function warmAudio() {
 
 function discard(worker: Worker) {
   clearTimeout(expiry);
+  handoff?.media.release();
+  handoff = undefined;
   buffer.length = 0;
   worker.postMessage({ action: 'stop' });
+}
+
+function mediaControls(onAction: (action: 'pause' | 'resume') => void) {
+  const media = navigator.mediaSession;
+  if (!media?.setActionHandler) return;
+  const actions: MediaSessionAction[] = [];
+  for (const action of ['play', 'pause'] as const) {
+    try {
+      media.setActionHandler(action, () => onAction(action === 'play' ? 'resume' : 'pause'));
+      actions.push(action);
+    } catch (error) {
+      console.debug(`Media action ${action} unavailable`, error);
+    }
+  }
+  if (!actions.length) return;
+  if (typeof MediaMetadata !== 'undefined') media.metadata = new MediaMetadata({ title: 'Companion' });
+  media.playbackState = 'playing';
+  return {
+    update(paused: boolean) {
+      media.playbackState = paused ? 'paused' : 'playing';
+    },
+    release() {
+      for (const action of actions) media.setActionHandler(action, null);
+      media.playbackState = 'none';
+      media.metadata = null;
+    },
+  };
 }
 
 function playback(worker: Worker, sentence: SentenceAudio, rate: number, emit: (event: chrome.tts.TtsEvent) => void, ahead: string[], pauseMs: number) {
@@ -80,8 +110,20 @@ function playback(worker: Worker, sentence: SentenceAudio, rate: number, emit: (
   let gapTimer: number | undefined;
   let gapStart = 0;
   let started = false;
-  let paused = false;
+  let paused = handoff?.paused ?? false;
+  handoff = undefined;
   let stopped = false;
+  let playAttempt = 0;
+  const media = mediaControls((action) => {
+    if (stopped && handoff && handoff.media === media) {
+      handoff.paused = action === 'pause';
+      media.update(handoff.paused);
+      return;
+    }
+    if (stopped || paused === (action === 'pause')) return;
+    control(action);
+    if (!stopped) emit({ type: action });
+  });
   function extendQueue() {
     const { voice } = sentence;
     for (const text of ahead.slice(buffer.length - 1)) {
@@ -103,13 +145,27 @@ function playback(worker: Worker, sentence: SentenceAudio, rate: number, emit: (
     clearTimeout(gapTimer);
     clear();
     if (event?.type === 'end' && buffer.length > 1) {
+      // Keep system controls live while React switches sentence ports.
+      if (media) handoff = { media, paused: false };
       buffer.shift();
       // Allow the reader to advance through React and the extension ports.
       expiry = window.setTimeout(() => discard(worker), 5000);
-    } else discard(worker);
+    } else {
+      media?.release();
+      discard(worker);
+    }
     if (event) emit(event);
   }
   const fail = (error: unknown) => stop({ type: 'error', errorMessage: String(error) });
+  async function play(player: HTMLAudioElement) {
+    const attempt = ++playAttempt;
+    try {
+      await player.play();
+    } catch (error) {
+      // Pausing before play() settles aborts the pending start.
+      if (audio === player && !paused && attempt === playAttempt) fail(error);
+    }
+  }
   function next() {
     if (stopped || !started || audio || paused || gapTimer !== undefined) return;
     if (sentence.error !== undefined) return fail(sentence.error);
@@ -139,13 +195,32 @@ function playback(worker: Worker, sentence: SentenceAudio, rate: number, emit: (
       next();
     };
     timer = window.setInterval(tick, 20);
-    void player.play().catch(fail);
+    void play(player);
+  }
+  function control(action: 'pause' | 'resume') {
+    if (stopped) return;
+    paused = action === 'pause';
+    media?.update(paused);
+    if (paused) {
+      audio?.pause();
+      if (gapTimer !== undefined) {
+        clearTimeout(gapTimer);
+        gapTimer = undefined;
+        pauseMs -= performance.now() - gapStart;
+      }
+    } else if (audio) void play(audio);
+    else next();
   }
   return {
     stop,
     next,
+    control,
     start() {
       if (stopped) return;
+      if (paused) {
+        media?.update(true);
+        emit({ type: 'pause' });
+      }
       started = true;
       extendQueue();
       next();
@@ -156,19 +231,6 @@ function playback(worker: Worker, sentence: SentenceAudio, rate: number, emit: (
       if (audio) audio.playbackRate = speed;
       ahead = upcoming;
       if (started) extendQueue();
-    },
-    control(action: 'pause' | 'resume') {
-      if (stopped) return;
-      paused = action === 'pause';
-      if (paused) {
-        audio?.pause();
-        if (gapTimer !== undefined) {
-          clearTimeout(gapTimer);
-          gapTimer = undefined;
-          pauseMs -= performance.now() - gapStart;
-        }
-      } else if (audio) void audio.play().catch(fail);
-      else next();
     },
   };
 }

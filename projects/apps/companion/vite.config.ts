@@ -20,6 +20,11 @@ export default defineConfig(({ command }) => ({
     {
       name: 'local-onnx-runtime',
       configureServer(server) {
+        // The WebKit preview can fail to start the module worker after a 304 response.
+        server.middlewares.use((req, _res, next) => {
+          if (req.headers['sec-fetch-dest'] === 'worker' || req.headers.referer?.includes('kokoro.worker.ts')) delete req.headers['if-none-match'];
+          next();
+        });
         for (const name of runtime)
           server.middlewares.use(`/${name}`, (_req, res) => {
             for (const [key, value] of Object.entries(isolation)) res.setHeader(key, value);

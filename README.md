@@ -5,9 +5,10 @@ A Manifest V3 Chrome extension that reads pages aloud with on-device voices and 
 ## Using the reader
 
 Click the Companion toolbar icon on a regular web page to open or close the floating player.
-Drag its header to move it, minimize to keep listening, or close to stop and remove the controls.
+Drag its header to move it. Release near an edge to snap into place. Companion remembers your relative position across pages and temporarily moves aside if it covers a spoken word. Minimize to keep listening, or close to stop and remove the controls.
 Click a word to start there, hover over a heading or paragraph and click its play button, or focus it with Tab and press Enter.
 Continuous reading prefers a single article or main region and skips common ads, bylines and recommendation blocks. Unusual page layouts can still include unrelated text.
+Automatic reading also skips numeric citations, marked footnotes, preformatted code blocks, emoji and long web addresses. Explicit selections bypass those filters.
 Scroll manually to suspend automatic following, then press the **Follow** crosshair beside the speed
 slider to return to the spoken word. Press it again to turn following off.
 
@@ -18,7 +19,11 @@ portrait, hover over a portrait to preview it while idle, or change the backgrou
 also highlights the current word. **Reset colors** restores navy and yellow.
 Drag the speed slider from 0.5× to 3× in 0.05× steps. Kokoro changes speed live; Mac voices restart at the current word. Changing voices restarts the sentence.
 
-**Focus mode** dims the page around the current paragraph. **Auto-minimize** collapses the player after a few seconds of listening away from the controls. Hover over it to expand. Both options are in Settings.
+In **Settings**, choose Background, Underline, Bold or Glow for the current word. **Karaoke** adds a moving underline and respects reduced motion. **Focus mode** dims the page around the current paragraph. **Auto-minimize** collapses the player after a few seconds of listening away from the controls. Hover over it to expand. Click outside Settings to dismiss it.
+
+**Sleep timer** stops reading 15, 30 or 60 minutes after you set it, including time paused. Choose **End of article** to stop at the current article boundary even if the page appends more content. Choose **Off** to cancel. Timers apply only to the open player.
+
+Kokoro supports play/pause through Chrome's Media Session API. Mac media keys, headset buttons and Control Center depend on which session Chrome and macOS select. Companion supplies only “Companion” as media metadata, not the page title or text.
 
 While the reader is open, hold **Option+Shift** (Alt+Shift) and press **P** to play or pause, **←** to rewind about five seconds, or **↑ / ↓** to change speed. Shortcuts leave text fields and editors alone.
 

@@ -1,8 +1,17 @@
+import { avoidWord } from './position';
 import { type Sentence, splitText, type Word, wordAt } from './speech';
 
 const skip = 'nav,footer,script,style,noscript,textarea,input,select,button,[aria-hidden="true"],[role="navigation"],[role="textbox"],[role="button"],[role="menu"],[role="toolbar"],[inert]';
 const semantic = 'p,h1,h2,h3,h4,h5,h6,blockquote,li,dt,dd,figcaption,tr,[role="heading"],[role="paragraph"],[role="listitem"]';
 const blocks = `${semantic},div`;
+const nonProse = 'pre,[role="doc-noteref"],[role="doc-footnote"],[role="doc-endnotes"],.footnotes,.footnote,.reference,.references,sup a[href^="#"],[data-footnote-ref]';
+const clutter =
+  /\[\d+(?:\s*[,–-]\s*\d+)*\]|(?:https?:\/\/|www\.)[^\s<>]{25,}(?<![.,;:!?)])|\p{Regional_Indicator}{2}|(?:\p{Extended_Pictographic}|\p{Emoji_Presentation})\uFE0F?\p{Emoji_Modifier}?(?:\u200D\p{Extended_Pictographic}\uFE0F?\p{Emoji_Modifier}?)*/gu;
+
+// Leave the original UTF-16 offsets intact for word cues, clicks and bookmarks.
+function prose(text: string) {
+  return text.replace(clutter, (match) => ' '.repeat(match.length));
+}
 const noise =
   'aside,[role="complementary"],[role="banner"],[role="contentinfo"],[itemprop="author"],[rel="author"],[data-ad-slot],[aria-label="advertisement" i],.ad,.ads,.advertisement,.byline,.author-bio,.related-posts,.recommended,.recommendations,.newsletter-signup,.social-share';
 
@@ -14,7 +23,11 @@ export function readingBlocks() {
       if (element.parentElement?.closest(semantic) || element.querySelector('div,button,input,select,textarea,[role="button"]')) return false;
       if (!element.textContent.trim() || element.closest('header,form,a')) return false;
     }
-    return !element.isContentEditable && !element.closest(`${skip},${noise}`) && element.checkVisibility({ visibilityProperty: true, opacityProperty: true }) && !!element.innerText.trim();
+    if (element.isContentEditable || element.closest(`${skip},${noise},${nonProse}`) || !element.checkVisibility({ visibilityProperty: true, opacityProperty: true })) return false;
+    if (element.querySelector(nonProse)) return !!capture(element);
+    return !!prose(element.innerText)
+      .trim()
+      .replace(/^[.,;:!?]+$/, '');
   });
 }
 
@@ -61,9 +74,10 @@ export function capture(target: Range | HTMLElement) {
     if (text && (next !== block || node.previousSibling?.nodeName === 'BR')) text += '\n';
     block = next;
     spans.push({ node, start, index: text.length, original: node.data });
-    text += node.data.slice(start, end);
+    const value = node.data.slice(start, end);
+    text += target instanceof HTMLElement && parent.closest(nonProse) ? ' '.repeat(value.length) : value;
   }
-  const lines = splitText(text);
+  const lines = target instanceof Range ? splitText(text) : splitText(prose(text)).filter((line) => !/^[.,;:!?]+$/.test(line.text));
   if (!lines.length) return;
   spans.reverse();
 
@@ -112,7 +126,10 @@ export function clickedWord(event: MouseEvent, items: HTMLElement[]) {
   }
 }
 
-export function highlights(player: HTMLElement) {
+export const highlightStyles = ['Background', 'Underline', 'Bold', 'Glow'] as const;
+export type HighlightStyle = (typeof highlightStyles)[number];
+
+export function highlights(player: HTMLElement, marker: HTMLElement) {
   const style = new CSSStyleSheet();
   document.adoptedStyleSheets = [...document.adoptedStyleSheets, style];
   const sentence = new Highlight();
@@ -122,7 +139,31 @@ export function highlights(player: HTMLElement) {
   CSS.highlights.set('companion-word', word);
   let current: Range | undefined;
   let lastScroll = -Infinity;
+  let karaoke = true;
+  let animation: Animation | undefined;
+  function align(animate = false) {
+    if (!current) return;
+    const rect = current.getBoundingClientRect();
+    avoidWord(player, rect);
+    if (!karaoke) return;
+    const previous = marker.hidden ? undefined : marker.getBoundingClientRect();
+    marker.hidden = false;
+    marker.style.left = `${rect.left}px`;
+    marker.style.top = `${rect.bottom}px`;
+    marker.style.width = `${rect.width}px`;
+    if (!animate || !previous || !rect.width || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    animation?.cancel();
+    // Fade in at line wraps instead of sweeping backwards through unrelated words.
+    const sameLine = Math.abs(previous.top - rect.bottom) < rect.height / 2;
+    const from = sameLine ? { transform: `translateX(${previous.left - rect.left}px) scaleX(${previous.width / rect.width})` } : { opacity: 0 };
+    animation = marker.animate([from, { transform: 'none', opacity: 1 }], { duration: 110, easing: 'ease-out' });
+  }
+  const reposition = () => align();
+  window.addEventListener('scroll', reposition, true);
+  window.addEventListener('resize', reposition);
   function clear() {
+    animation?.cancel();
+    marker.hidden = true;
     sentence.clear();
     word.clear();
     current = undefined;
@@ -131,7 +172,6 @@ export function highlights(player: HTMLElement) {
   function follow() {
     if (!current) return;
     const rect = current.getBoundingClientRect();
-    const bubble = player.getBoundingClientRect();
     const behavior = matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth';
     if (rect.top < innerHeight * 0.25 || rect.bottom > innerHeight * 0.7) {
       if (performance.now() - lastScroll < 400) return;
@@ -140,26 +180,25 @@ export function highlights(player: HTMLElement) {
       if (parent && parent.getBoundingClientRect().height < innerHeight / 2) parent.scrollIntoView({ block: 'center', behavior });
       else window.scrollBy({ top: rect.top - innerHeight * 0.45, behavior });
     }
-    const wordRect = current.getBoundingClientRect();
-    if (wordRect.left < bubble.right && wordRect.right > bubble.left && wordRect.bottom > bubble.top && wordRect.top < bubble.bottom) {
-      // Leave the user's chosen position intact unless scrolling can't uncover the word.
-      const upper = bubble.top > innerHeight - bubble.bottom;
-      const target = upper ? bubble.top / 2 : (innerHeight + bubble.bottom) / 2;
-      window.scrollBy({ top: wordRect.top - target, behavior: 'instant' });
-      const moved = current.getBoundingClientRect();
-      if (moved.bottom > bubble.top && moved.top < bubble.bottom) {
-        player.style.top = `${upper ? 8 : Math.max(8, innerHeight - bubble.height - 8)}px`;
-      }
-    }
   }
   return {
     clear,
     follow,
-    setAccent(accent: string, ink: string) {
+    reposition,
+    configure(accent: string, ink: string, mode: HighlightStyle, motion: boolean) {
+      karaoke = motion;
+      marker.hidden = !motion || !current;
+      const styles = {
+        Background: `background-color: ${accent}; color: ${ink};`,
+        Underline: motion ? '' : `text-decoration: underline 3px ${accent};`,
+        Bold: 'text-shadow: 0.6px 0 currentColor, -0.6px 0 currentColor;',
+        Glow: `text-shadow: 0 0 3px ${accent}, 0 0 7px ${accent};`,
+      };
       style.replaceSync(`
         ::highlight(companion-line) { background-color: ${accent}38; }
-        ::highlight(companion-word) { background-color: ${accent}; color: ${ink}; }
+        ::highlight(companion-word) { ${styles[mode]} }
       `);
+      align();
     },
     paint(passage: Passage, line: Sentence, cue: Word) {
       const full = passage.locate(line.offset, line.offset + line.text.length);
@@ -169,9 +208,13 @@ export function highlights(player: HTMLElement) {
       sentence.add(full);
       word.clear();
       word.add(current);
+      align(true);
       return true;
     },
     dispose() {
+      clear();
+      window.removeEventListener('scroll', reposition, true);
+      window.removeEventListener('resize', reposition);
       CSS.highlights.delete('companion-line');
       CSS.highlights.delete('companion-word');
       document.adoptedStyleSheets = document.adoptedStyleSheets.filter((sheet) => sheet !== style);

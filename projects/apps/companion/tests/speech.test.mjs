@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { playAI, unloadAI } from '../src/audio.ts';
+import { listenForAudio, playAI, unloadAI } from '../src/audio.ts';
 import { assets, base, completeInstall, wordTimes } from '../src/kokoro.ts';
 import { control, setAIRate, speak, splitText, warmAI, wordAt } from '../src/speech.ts';
 
@@ -25,8 +25,12 @@ function mockAudio(t) {
       this.src = src;
       players.push(this);
     }
-    async play() {}
-    pause() {}
+    async play() {
+      this.paused = false;
+    }
+    pause() {
+      this.paused = true;
+    }
   };
   t.after(() => {
     unloadAI();
@@ -36,6 +40,121 @@ function mockAudio(t) {
   });
   return { requests, players, reply: (data) => worker.onmessage({ data }) };
 }
+
+function mockMedia(t) {
+  const handlers = {};
+  const media = {
+    setActionHandler(action, handler) {
+      handlers[action] = handler;
+    },
+  };
+  navigator.mediaSession = media;
+  globalThis.MediaMetadata = class {
+    constructor(data) {
+      this.data = data;
+    }
+  };
+  t.after(() => {
+    delete navigator.mediaSession;
+    delete globalThis.MediaMetadata;
+  });
+  return { media, handlers };
+}
+
+test('preview media keys control Kokoro without echoing reader controls or exposing text', async (t) => {
+  const { requests, players, reply } = mockAudio(t);
+  const { media, handlers } = mockMedia(t);
+  const warm = warmAI();
+  reply({ id: requests[0].id, ready: true });
+  await warm;
+  assert.deepEqual(handlers, {});
+  const events = [];
+  const stop = speak('Private passage', 'Heart', 1, (event) => events.push(event));
+  t.mock.timers.tick(150);
+  reply({ id: requests[1].id, samples: Float32Array.of(0), cues: [] });
+  assert.deepEqual(media.metadata.data, { title: 'Companion' });
+  assert.equal(media.playbackState, 'playing');
+  handlers.pause();
+  handlers.pause();
+  assert.equal(players[0].paused, true);
+  assert.equal(media.playbackState, 'paused');
+  handlers.play();
+  assert.equal(players[0].paused, false);
+  assert.equal(media.playbackState, 'playing');
+  control('pause');
+  assert.equal(media.playbackState, 'paused');
+  control('resume');
+  assert.equal(media.playbackState, 'playing');
+  assert.deepEqual(events, [{ type: 'pause' }, { type: 'resume' }]);
+  stop();
+  assert.equal(media.playbackState, 'none');
+  assert.equal(media.metadata, null);
+  assert.deepEqual(handlers, { play: null, pause: null });
+});
+
+test('offscreen media controls follow buffered sentences and release on owner disconnect', async (t) => {
+  const { requests, players, reply } = mockAudio(t);
+  const { media, handlers } = mockMedia(t);
+  let connect;
+  globalThis.chrome = { runtime: { onConnect: { addListener: (fn) => (connect = fn) } } };
+  t.after(() => delete globalThis.chrome);
+  listenForAudio();
+  function read(text, ahead) {
+    const events = [];
+    const port = {
+      name: 'kokoro-audio',
+      onMessage: { addListener: (fn) => (port.receive = fn) },
+      onDisconnect: { addListener: (fn) => (port.disconnect = fn) },
+      postMessage: (event) => events.push(event),
+    };
+    connect(port);
+    port.receive({ action: 'speak', text, voice: 'Heart', rate: 1, ahead });
+    return { events, disconnect: port.disconnect };
+  }
+  const first = read('One', ['Two']);
+  t.mock.timers.tick(150);
+  for (const { id } of requests) {
+    reply({ id, samples: Float32Array.of(0), cues: [] });
+    reply({ id, end: true });
+  }
+  const stalePause = handlers.pause;
+  players[0].onended();
+  assert.equal(media.playbackState, 'playing');
+  handlers.pause();
+  assert.equal(media.playbackState, 'paused');
+  const second = read('Two', []);
+  await Promise.resolve();
+  assert.equal(players.length, 1);
+  handlers.play();
+  first.disconnect();
+  stalePause();
+  assert.equal(players[1].paused, false);
+  assert.deepEqual(first.events, [{ type: 'end' }]);
+  handlers.pause();
+  handlers.play();
+  assert.deepEqual(second.events, [{ type: 'pause' }, { type: 'resume' }, { type: 'pause' }, { type: 'resume' }]);
+  second.disconnect();
+  assert.equal(players[1].paused, true);
+  assert.equal(media.playbackState, 'none');
+  assert.deepEqual(handlers, { play: null, pause: null });
+});
+
+test('an aborted play attempt cannot end playback after a quick media pause and resume', async (t) => {
+  const { requests, reply } = mockAudio(t);
+  const { media, handlers } = mockMedia(t);
+  const pending = Promise.withResolvers();
+  t.mock.method(Audio.prototype, 'play', () => pending.promise, { times: 1 });
+  const events = [];
+  playAI('One', 'Heart', 1, (event) => events.push(event.type));
+  t.mock.timers.tick(150);
+  reply({ id: requests[0].id, samples: Float32Array.of(0), cues: [] });
+  handlers.pause();
+  pending.reject(new DOMException('Playback paused', 'AbortError'));
+  handlers.play();
+  await Promise.resolve();
+  assert.deepEqual(events, ['pause', 'resume']);
+  assert.equal(media.playbackState, 'playing');
+});
 
 test('Kokoro buffers two sentences without playing early or regenerating them on advance', async (t) => {
   const { requests, players, reply } = mockAudio(t);

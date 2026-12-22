@@ -1,11 +1,12 @@
 import { AudioLines, Check, ChevronDown, ChevronUp, Crosshair, GripVertical, History, Pause, Play, RotateCcw, Settings, Square, X } from 'lucide-react';
-import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
+import { type MouseEvent as ReactMouseEvent, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import daniel from './daniel.svg';
 import { type Bookmark, forget, pageUrl, readHistory, remember } from './history';
 import karen from './karen.svg';
 import { aiVoices } from './kokoro';
-import { articleBlocks, capture, clickedWord, highlights, type Passage, readingBlocks, selectionRange } from './page';
+import { articleBlocks, capture, clickedWord, highlights, type HighlightStyle, highlightStyles, type Passage, readingBlocks, selectionRange } from './page';
 import ParagraphButtons from './ParagraphButtons';
+import { move, readAnchor, restore, snap } from './position';
 import { control, extension, hasAI, installAI, localVoices, removeAI, setAIRate, speak, warmAI, wordAt } from './speech';
 import { type Colors, defaults, foreground, readColors, themeStyle } from './theme';
 
@@ -14,9 +15,11 @@ const sample = 'By the time the train reached the coast, the fog had lifted. Bey
 type Props = { close: () => void; request: number; range?: Range };
 type Reading = { passage?: Passage; index: number; start?: number; preview?: string };
 
-function clamp(element: HTMLElement, x: number, y: number) {
-  element.style.left = `${Math.max(8, Math.min(x, innerWidth - element.offsetWidth - 8))}px`;
-  element.style.top = `${Math.max(8, Math.min(y, innerHeight - element.offsetHeight - 8))}px`;
+function dismissBackdrop(event: ReactMouseEvent<HTMLDialogElement>) {
+  const dialog = event.currentTarget;
+  if (event.target !== dialog || 'closedBy' in HTMLDialogElement.prototype) return;
+  const rect = dialog.getBoundingClientRect();
+  if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) dialog.close();
 }
 
 export default function App({ close, request, range }: Props) {
@@ -35,6 +38,11 @@ export default function App({ close, request, range }: Props) {
   const [bookmark, setBookmark] = useState<Bookmark>();
   const pending = useRef<Bookmark | undefined>(undefined);
   const [focusMode, setFocusMode] = useState(false);
+  const [karaoke, setKaraoke] = useState(true);
+  const [highlight, setHighlight] = useState<HighlightStyle>('Background');
+  const [sleep, setSleep] = useState<{ value: string; until?: number; last?: HTMLElement }>();
+  const marker = useRef<HTMLDivElement>(null);
+  const anchor = useRef<ReturnType<typeof readAnchor>>(undefined);
   const shade = useRef<HTMLDivElement>(null);
   const [selectionBlock, setSelectionBlock] = useState<HTMLElement>();
   const [minimize, setMinimize] = useState(true);
@@ -133,6 +141,27 @@ export default function App({ close, request, range }: Props) {
     marks.current?.clear();
   }
 
+  const expire = useEffectEvent(() => {
+    setSleep(undefined);
+    stop();
+  });
+  useEffect(() => {
+    if (!sleep?.until) return;
+    const deadline = sleep.until;
+    const timer = window.setTimeout(expire, Math.max(0, deadline - Date.now()));
+    const check = () => {
+      if (Date.now() >= deadline) expire();
+    };
+    document.addEventListener('visibilitychange', check);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener('visibilitychange', check);
+    };
+  }, [sleep]);
+  useEffect(() => {
+    if (!passage && panel.current && !drag.current) restore(panel.current, anchor.current);
+  }, [passage]);
+
   function resume(entry: Bookmark) {
     const target = article[entry.block];
     const next = target && capture(target);
@@ -152,19 +181,24 @@ export default function App({ close, request, range }: Props) {
     setReading({ passage: next, index: 0 });
   }
 
+  function syncPause(next: boolean) {
+    if (next === paused) return;
+    if (!next) {
+      const elapsed = performance.now() - pausedAt.current;
+      for (const point of trail.current) point.time += elapsed;
+      if (pendingMacRate.current) return continueMac();
+    } else {
+      pausedAt.current = performance.now();
+      flushBookmark();
+    }
+    setIdle(false);
+    setPaused(next);
+  }
+  const mediaPause = useEffectEvent(syncPause);
   function toggle() {
     if (reading) {
-      if (paused) {
-        const elapsed = performance.now() - pausedAt.current;
-        for (const point of trail.current) point.time += elapsed;
-        if (pendingMacRate.current) return continueMac();
-      } else {
-        pausedAt.current = performance.now();
-        flushBookmark();
-      }
-      setIdle(false);
-      control(paused ? 'resume' : 'pause');
-      setPaused(!paused);
+      if (!paused || !pendingMacRate.current) control(paused ? 'resume' : 'pause');
+      syncPause(!paused);
     } else if (!selection && bookmark && bookmark.percent < 100 && bookmark.url === pageUrl()) {
       resume(bookmark);
     } else if (selection || items.length) {
@@ -186,7 +220,9 @@ export default function App({ close, request, range }: Props) {
     async function load() {
       try {
         const [installed, ready] = await Promise.all([localVoices(), hasAI()]);
-        const preferences: Record<string, unknown> = extension ? await chrome.storage.local.get(['voice', 'speed', 'background', 'accent', 'focusMode', 'minimize']) : localStorage;
+        const preferences: Record<string, unknown> = extension
+          ? await chrome.storage.local.get(['voice', 'speed', 'background', 'accent', 'focusMode', 'minimize', 'karaoke', 'highlight', 'playerAnchor'])
+          : localStorage;
         if (!mounted) return;
         const available = ['Karen', 'Daniel'].filter((name) => installed.includes(name));
         if (ready) available.push(...aiVoices);
@@ -194,6 +230,10 @@ export default function App({ close, request, range }: Props) {
         setVoice(available.find((name) => name === preferences.voice) ?? available[0] ?? '');
         setColors(readColors(preferences.background, preferences.accent));
         setFocusMode(preferences.focusMode === 'on');
+        setKaraoke(preferences.karaoke !== 'off');
+        setHighlight(highlightStyles.find((style) => style === preferences.highlight) ?? 'Background');
+        anchor.current = readAnchor(preferences.playerAnchor);
+        if (panel.current && !drag.current) restore(panel.current, anchor.current);
         setMinimize(preferences.minimize !== 'off');
         const speed = Number(preferences.speed);
         if (speed >= speedRange.min && speed <= speedRange.max) setRate(Number((Math.round(speed / speedRange.step) * speedRange.step).toFixed(2)));
@@ -218,7 +258,8 @@ export default function App({ close, request, range }: Props) {
   }, []);
 
   useEffect(() => {
-    if (aiVoices.includes(voice)) void warmAI().catch((reason: unknown) => setVoiceError(String(reason)));
+    // Warmup is speculative; actual playback retries and surfaces any persistent failure.
+    if (aiVoices.includes(voice)) void warmAI().catch((reason: unknown) => console.warn('Could not preload Kokoro:', reason));
   }, [voice]);
 
   const checkSource = useEffectEvent(() => {
@@ -256,7 +297,7 @@ export default function App({ close, request, range }: Props) {
   });
   useEffect(() => {
     const element = panel.current!;
-    const decoration = highlights(element);
+    const decoration = highlights(element, marker.current!);
     marks.current = decoration;
     const events = new AbortController();
     const { signal } = events;
@@ -300,7 +341,10 @@ export default function App({ close, request, range }: Props) {
       { signal },
     );
     function fit() {
-      if (element.style.top) clamp(element, element.offsetLeft, element.offsetTop);
+      if (!drag.current) {
+        restore(element, anchor.current);
+        decoration.reposition();
+      }
       refresh();
     }
     const resize = new ResizeObserver(fit);
@@ -317,17 +361,18 @@ export default function App({ close, request, range }: Props) {
   }, []);
 
   useEffect(() => {
-    marks.current?.setAccent(colors.accent, foreground(colors.accent));
-  }, [colors.accent]);
+    marks.current?.configure(colors.accent, foreground(colors.accent), highlight, karaoke);
+  }, [colors.accent, highlight, karaoke]);
 
   const advance = useEffectEvent(() => {
     if (reading && passage && reading.index + 1 < passage.lines.length) {
       setReading({ passage, index: reading.index + 1 });
-    } else if (active && position >= 0 && flow[position + 1]) {
+    } else if (active && active !== sleep?.last && position >= 0 && flow[position + 1]) {
       const next = capture(flow[position + 1]);
       if (!next) return stop('This paragraph is no longer available.');
       setReading({ passage: next, index: 0 });
     } else {
+      if (passage && sleep?.value === 'article') setSleep(undefined);
       if (position === article.length - 1 && flow === article && active) {
         const entry = pending.current ?? bookmark;
         if (entry && entry.url === pageUrl()) pending.current = { ...entry, percent: 100 };
@@ -401,6 +446,7 @@ export default function App({ close, request, range }: Props) {
     marks.current?.clear();
     const onEvent = (event: chrome.tts.TtsEvent) => {
       if (!live) return;
+      if (event.type === 'pause' || event.type === 'resume') return mediaPause(event.type === 'pause');
       if (event.type === 'word' && event.charIndex !== undefined) {
         const cue = aiVoices.includes(speaker) && event.length ? { start: event.charIndex, end: event.charIndex + event.length } : wordAt(text, event.charIndex, event.length);
         if (!cue) return;
@@ -545,6 +591,7 @@ export default function App({ close, request, range }: Props) {
   return (
     <div style={themeStyle(colors)}>
       {focusMode && passage && <div aria-hidden="true" className="shade" ref={shade} />}
+      <div ref={marker} className="karaoke" hidden aria-hidden="true" />
       {voice && <ParagraphButtons items={items} active={active} playing={playing} onPlay={(item) => (item === active ? toggle() : start(item))} />}
       <div
         className="player"
@@ -579,7 +626,14 @@ export default function App({ close, request, range }: Props) {
               event.currentTarget.setPointerCapture(event.pointerId);
             }}
             onPointerMove={(event) => {
-              if (drag.current) clamp(panel.current!, event.clientX - drag.current.x, event.clientY - drag.current.y);
+              if (drag.current) move(panel.current!, event.clientX - drag.current.x, event.clientY - drag.current.y);
+            }}
+            onPointerUp={() => {
+              if (!drag.current) return;
+              const point = snap(panel.current!);
+              anchor.current = point;
+              restore(panel.current!, point);
+              save('playerAnchor', `${point.x},${point.y}`);
             }}
             onLostPointerCapture={() => {
               drag.current = null;
@@ -658,7 +712,7 @@ export default function App({ close, request, range }: Props) {
         </div>
         {message && <div role="alert">{message}</div>}
       </div>
-      <dialog ref={settings} aria-labelledby="settings-title" onClose={cancelPreview} onKeyDown={(event) => event.stopPropagation()}>
+      <dialog ref={settings} closedby="any" onClick={dismissBackdrop} aria-labelledby="settings-title" onClose={cancelPreview} onKeyDown={(event) => event.stopPropagation()}>
         <div className="settings-title">
           <strong id="settings-title">Settings</strong>
           <button title="Close settings" aria-label="Close settings" onClick={() => settings.current?.close()}>
@@ -711,6 +765,51 @@ export default function App({ close, request, range }: Props) {
         )}
         {voiceError && <div role="alert">{voiceError}</div>}
         <label>
+          Sleep timer
+          <select
+            value={sleep?.value ?? 'off'}
+            onChange={({ target: { value } }) => {
+              if (value === 'off') setSleep(undefined);
+              else if (value === 'article') setSleep({ value, last: flow.at(-1) });
+              else setSleep({ value, until: Date.now() + Number(value) * 60000 });
+            }}
+          >
+            <option value="off">Off</option>
+            {[15, 30, 60].map((minutes) => (
+              <option key={minutes} value={minutes}>
+                {minutes} minutes
+              </option>
+            ))}
+            <option value="article">End of article</option>
+          </select>
+        </label>
+        <label>
+          Highlight
+          <select
+            value={highlight}
+            onChange={({ target }) => {
+              const style = highlightStyles[target.selectedIndex];
+              setHighlight(style);
+              save('highlight', style);
+            }}
+          >
+            {highlightStyles.map((style) => (
+              <option key={style}>{style}</option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Karaoke
+          <input
+            type="checkbox"
+            checked={karaoke}
+            onChange={({ target }) => {
+              setKaraoke(target.checked);
+              save('karaoke', target.checked ? 'on' : 'off');
+            }}
+          />
+        </label>
+        <label>
           Focus mode
           <input
             type="checkbox"
@@ -758,7 +857,15 @@ export default function App({ close, request, range }: Props) {
           Reset colors
         </button>
       </dialog>
-      <dialog className="history" ref={historyDialog} aria-labelledby="history-title" onClose={() => setHistory(undefined)} onKeyDown={(event) => event.stopPropagation()}>
+      <dialog
+        className="history"
+        closedby="any"
+        onClick={dismissBackdrop}
+        ref={historyDialog}
+        aria-labelledby="history-title"
+        onClose={() => setHistory(undefined)}
+        onKeyDown={(event) => event.stopPropagation()}
+      >
         <div className="settings-title">
           <strong id="history-title">Reading history</strong>
           <button aria-label="Close history" onClick={() => historyDialog.current?.close()}>
