@@ -1,14 +1,18 @@
 {
   "manifest_version": 3,
   "name": "Companion",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Listen to English paragraphs and selections with on-device voices and word highlighting.",
   "permissions": ["activeTab", "scripting", "contextMenus", "tts", "storage", "offscreen"],
   "content_security_policy": {
     "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'"
   },
-  "cross_origin_embedder_policy": { "value": "require-corp" },
-  "cross_origin_opener_policy": { "value": "same-origin" },
+  "cross_origin_embedder_policy": {
+    "value": "require-corp"
+  },
+  "cross_origin_opener_policy": {
+    "value": "same-origin"
+  },
   "commands": {
     "read-selection": {
       "suggested_key": {
