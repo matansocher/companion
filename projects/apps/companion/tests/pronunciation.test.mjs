@@ -34,11 +34,13 @@ test('URL expansion excludes surrounding punctuation and keeps phrase breaks out
 test('warm requests serialize with speech without replacing its original UTF-16 cues', async (t) => {
   const messages = [];
   const done = Promise.withResolvers();
+  const spoken = Promise.withResolvers();
   globalThis.self = {
     location: new URL('chrome-extension://test/worker.js'),
     postMessage(message) {
       messages.push(message);
       if (message.id === 3) done.resolve();
+      if (message.id === 4 && (message.end || message.error)) spoken.resolve();
     },
   };
   globalThis.location = self.location;
@@ -81,4 +83,16 @@ test('warm requests serialize with speech without replacing its original UTF-16 
   const ranges = cues.map(({ charIndex, length }) => text.slice(charIndex, charIndex + length));
   assert.deepEqual(ranges.slice(0, 4), ['AI', '$1.25', '2026-05-01', 'and']);
   assert.ok(ranges.length > 5 && ranges.slice(4).every((range) => range === longURL));
+  const sentence = "Explain what goes into the context window and what you'd leave out, how you'd get a response your application can check, and where the request spends time and money";
+  self.onmessage({ data: { id: 4, action: 'speak', text: sentence, voice: 'Heart' } });
+  await spoken.promise;
+  const chunks = messages.filter((message) => message.id === 4 && message.cues);
+  assert.ok(
+    chunks.some(({ cues }) =>
+      cues
+        .map(({ charIndex, length }) => sentence.slice(charIndex, charIndex + length))
+        .join(' ')
+        .includes('leave out'),
+    ),
+  );
 });

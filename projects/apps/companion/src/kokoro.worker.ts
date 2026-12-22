@@ -1,6 +1,6 @@
 import { env, InferenceSession, Tensor } from 'onnxruntime-web/wasm';
 import { phonemize } from 'phonemizer';
-import { type assets, readAsset, wordTimes } from './kokoro.ts';
+import { type assets, readAsset, trimPadding, wordTimes } from './kokoro.ts';
 import { pronunciation } from './pronunciation.ts';
 
 env.wasm.numThreads = self.crossOriginIsolated ? Math.min(4, navigator.hardwareConcurrency) : 1;
@@ -25,7 +25,8 @@ async function synthesize(text: string, voice: 'Heart' | 'Michael', id: number) 
   const styles = model[voice];
   let tokens = [0];
   let words: { token: number; charIndex: number; length: number }[] = [];
-  async function flush() {
+  let continuation = false;
+  async function flush(boundary: 'word' | 'clause' | 'end') {
     if (!words.length || id !== revision) return;
     const start = (tokens.length - 2) * 256;
     const ids = BigInt64Array.from([...tokens, 0], BigInt);
@@ -37,7 +38,9 @@ async function synthesize(text: string, voice: 'Heart' | 'Michael', id: number) 
     if (id !== revision) return;
     const samples = waveform.data;
     if (!(samples instanceof Float32Array) || !(pred_dur.data instanceof Float32Array)) throw new Error('Invalid Kokoro audio or timing.');
-    self.postMessage({ id, samples, cues: wordTimes(words, pred_dur.data, samples.length) });
+    const cues = wordTimes(words, pred_dur.data, samples.length);
+    self.postMessage({ id, ...trimPadding({ samples, cues }, continuation, boundary) });
+    continuation = true;
     tokens = [0];
     words = [];
     // Let a stop or replacement request run between synchronous WASM calls.
@@ -72,7 +75,7 @@ async function synthesize(text: string, voice: 'Heart' | 'Michael', id: number) 
     const part = encode(phones);
     if (!part.length) continue;
     // Prefer a complete clause to a mid-phrase cut; let the model voice short pauses itself.
-    if (tokens.length + part.length > 64 || (tokens.length > 20 && pause)) await flush();
+    if (tokens.length + part.length > 96 || (tokens.length > 40 && pause)) await flush(pause ? 'clause' : 'word');
     if (id !== revision) return;
     if (!words.length && tokens.length + part.length > 511) tokens = [0];
     pause = false;
@@ -82,13 +85,13 @@ async function synthesize(text: string, voice: 'Heart' | 'Michael', id: number) 
       if (boundary <= 0) throw new Error('This word is too long for Kokoro.');
       words.push({ token: tokens.length, charIndex, length });
       tokens.push(...part.splice(0, boundary + 1));
-      await flush();
+      await flush('word');
       if (id !== revision) return;
     }
     words.push({ token: tokens.length, charIndex, length });
     tokens.push(...part);
   }
-  await flush();
+  await flush('end');
   if (id === revision) self.postMessage({ id, end: true });
 }
 

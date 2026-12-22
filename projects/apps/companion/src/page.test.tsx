@@ -1,9 +1,59 @@
 import { cleanup, render } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { articleBlocks, capture, readingBlocks } from './page';
+import { avoidWord, restore, snap } from './position';
+
+it('snaps to a corner, moves away from speech and restores the chosen corner', () => {
+  const player = document.createElement('div');
+  Object.defineProperties(player, {
+    offsetWidth: { value: 252 },
+    offsetHeight: { value: 140 },
+    offsetLeft: { value: 16 },
+    offsetTop: { value: 18 },
+  });
+  player.getBoundingClientRect = () => new DOMRect(8, 8, 252, 140);
+  const anchor = snap(player);
+  restore(player, anchor);
+  expect(player.style.left).toBe('8px');
+  expect(player.style.top).toBe('8px');
+  avoidWord(player, new DOMRect(50, 80, 34, 20));
+  expect(player.style.top).toBe(`${innerHeight - 148}px`);
+  restore(player, anchor);
+  expect(player.style.top).toBe('8px');
+});
 
 describe('readingBlocks', () => {
   afterEach(cleanup);
+
+  it('omits reading clutter without shifting later words or filtering an explicit selection', () => {
+    const { container } = render(
+      <article>
+        <p>
+          Read [1, 2] 👩‍💻{' '}
+          <sup>
+            <a href="#fn">3</a>
+          </sup>{' '}
+          https://example.org/long/query/with/parameters <em>later</em>.
+        </p>
+        <pre>
+          <code>sample()</code>
+        </pre>
+        <p className="footnote">Footnote</p>
+        <p>🌊</p>
+      </article>,
+    );
+    for (const node of container.querySelectorAll('*')) Object.assign(node, { checkVisibility: () => true, innerText: node.textContent });
+    const paragraph = container.querySelector('p')!;
+    expect(readingBlocks()).toEqual([paragraph]);
+    const passage = capture(paragraph)!;
+    const line = passage.lines[0];
+    expect(line.text.replace(/\s+/g, ' ')).toBe('Read later.');
+    const index = line.text.indexOf('later');
+    expect(passage.locate(index, index + 5)?.toString()).toBe('later');
+    const selection = new Range();
+    selection.selectNodeContents(paragraph);
+    expect(capture(selection)?.lines[0].text).toContain('[1, 2] 👩‍💻');
+  });
 
   it('prefers the article without adding recommendations or losing manual controls outside it', () => {
     const { container } = render(

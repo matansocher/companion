@@ -13,6 +13,7 @@
 .player,
 dialog,
 button,
+select,
 input {
   font:
     500 12px/1.35 system-ui,
@@ -198,6 +199,23 @@ dialog {
   border-radius: 8px;
   pointer-events: none;
   box-shadow: 0 0 0 150vmax rgb(4 9 18 / 42%);
+}
+.karaoke {
+  position: fixed;
+  height: 3px;
+  border-radius: 2px;
+  transform-origin: left;
+  background: var(--accent);
+  pointer-events: none;
+}
+dialog select {
+  background: var(--well);
+  border: 1px solid var(--rule);
+  border-radius: 7px;
+  padding: 3px 6px;
+  min-width: 0;
+  width: 118px;
+  cursor: pointer;
 }
 input[type='checkbox'] {
   width: 15px;

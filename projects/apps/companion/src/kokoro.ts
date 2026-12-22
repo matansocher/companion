@@ -92,6 +92,23 @@ export type Cue = { time: number; charIndex: number; length: number };
 export type AudioChunk = { samples: Float32Array; cues: Cue[] };
 export type Result = AudioChunk | { error: string } | { end: true };
 
+// Keep 20 ms around quiet consonants at internal joins, or 120 ms after punctuation.
+export function trimPadding(chunk: AudioChunk, continuation: boolean, boundary: 'word' | 'clause' | 'end'): AudioChunk {
+  if (!continuation && boundary === 'end') return chunk;
+  const { samples, cues } = chunk;
+  const first = samples.findIndex((sample) => Math.abs(sample) >= 0.003);
+  if (first < 0) return chunk;
+  let last = samples.length - 1;
+  while (last > first && Math.abs(samples[last]) < 0.003) last--;
+  const start = continuation ? Math.max(0, first - 480) : 0;
+  const guard = boundary === 'word' ? 480 : 2880;
+  const end = boundary === 'end' ? samples.length : Math.max(last + 1 + guard, Math.ceil(cues[cues.length - 1].time * 24000) + 240);
+  return {
+    samples: samples.slice(start, end),
+    cues: cues.map((cue) => ({ ...cue, time: Math.max(0, cue.time - start / 24000) })),
+  };
+}
+
 // The duration head includes leading/trailing padding and punctuation, not just spoken tokens.
 export function wordTimes(words: { token: number; charIndex: number; length: number }[], durations: Float32Array, samples: number): Cue[] {
   const total = durations.reduce((sum, frames) => sum + frames, 0);
