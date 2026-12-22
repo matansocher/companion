@@ -10,8 +10,9 @@ type Props = {
 
 function position(item: HTMLElement) {
   const rect = item.getBoundingClientRect();
-  const left = rect.left >= 42 ? rect.left - 40 : Math.min(innerWidth - 34, rect.right + 6);
-  const top = Math.min(rect.bottom - 26, Math.max(rect.top - 2, 8));
+  const left = rect.left >= 42 ? rect.left - 42 : Math.min(innerWidth - 38, rect.right + 6);
+  const lineHeight = parseFloat(getComputedStyle(item).lineHeight) || 28;
+  const top = Math.max(0, rect.top + Math.min(rect.height, lineHeight) / 2 - 18);
   return { left: Math.max(2, left), top };
 }
 
@@ -95,8 +96,8 @@ export default function ParagraphButtons({ items, active, playing, onPlay }: Pro
     const pause = active === item && playing;
     const label = `${pause ? 'Pause' : 'Play'} paragraph ${index + 1}`;
     return (
-      <button key={index} className="paragraph" data-active={item === active} style={style} title={label} aria-label={label} onClick={() => onPlay(item)} onPointerLeave={() => setHover(undefined)}>
-        {pause ? <Pause size={14} fill="currentColor" /> : <Play size={14} fill="currentColor" />}
+      <button key={index} className="paragraph" style={style} title={label} aria-label={label} onClick={() => onPlay(item)} onPointerLeave={() => setHover(undefined)}>
+        {pause ? <Pause /> : <Play />}
       </button>
     );
   });

@@ -22,9 +22,6 @@ input {
 progress {
   grid-column: 1 / -1;
 }
-.player:has(> div[hidden]) {
-  width: min(268px, 100vw - 16px);
-}
 
 /* Ribbon: transport and follow on one line, full-width slider. */
 :host([data-design='1']) {
