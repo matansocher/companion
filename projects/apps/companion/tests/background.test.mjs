@@ -17,6 +17,30 @@ await import('../public/background.js');
 
 const karen = { voiceName: 'Karen', remote: false, eventTypes: ['word', 'end'] };
 
+test('removing AI voices releases the offscreen model and deletes only the Kokoro cache', async (t) => {
+  const deleted = [];
+  let open = true;
+  chrome.offscreen = {
+    hasDocument: async () => open,
+    closeDocument: async () => {
+      open = false;
+    },
+  };
+  globalThis.caches = { delete: async (key) => deleted.push(key) };
+  t.after(() => {
+    delete globalThis.caches;
+    delete chrome.offscreen;
+  });
+  const remove = () => new Promise((resolve) => runtime.onMessage.emit({ type: 'kokoro-remove' }, { tab: {} }, resolve));
+  assert.deepEqual(await remove(), { removed: true });
+  assert.equal(open, false);
+  assert.deepEqual(deleted, ['companion-kokoro-v1']);
+  caches.delete = async () => {
+    throw new Error('Storage unavailable');
+  };
+  assert.match((await remove()).error, /Storage unavailable/);
+});
+
 test('waits for macOS voices on cold start and excludes remote or untimed voices', async () => {
   let cold = true;
   tts.getVoices = async () => {

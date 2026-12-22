@@ -1,4 +1,4 @@
-import { controlAI, download, playAI } from './audio.ts';
+import { controlAI, download, playAI, unloadAI } from './audio.ts';
 import { aiVoices, modelCache, readyKey } from './kokoro.ts';
 
 export type Sentence = { text: string; offset: number };
@@ -38,6 +38,16 @@ export const extension = !!globalThis.chrome?.runtime?.id;
 export async function hasAI() {
   if (extension) return chrome.runtime.sendMessage<unknown, boolean>({ type: 'kokoro-status' });
   return !!(await caches.match(readyKey, { cacheName: modelCache }));
+}
+
+export async function removeAI() {
+  if (extension) {
+    const result = await chrome.runtime.sendMessage<unknown, { removed?: boolean; error?: string }>({ type: 'kokoro-remove' });
+    if (!result?.removed) throw new Error(result?.error ?? 'Could not remove AI voices.');
+  } else {
+    unloadAI();
+    await caches.delete(modelCache);
+  }
 }
 
 export function installAI(update: (progress: number) => void) {

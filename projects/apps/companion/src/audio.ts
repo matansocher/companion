@@ -138,6 +138,12 @@ export function controlAI(action: 'pause' | 'resume') {
   active?.control(action);
 }
 
+export function unloadAI() {
+  active?.stop();
+  engine?.terminate();
+  engine = undefined;
+}
+
 export function listenForAudio() {
   chrome.runtime.onConnect.addListener((port) => {
     if (port.name !== 'kokoro-audio' || port.sender?.tab) return;

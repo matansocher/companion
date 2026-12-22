@@ -43,6 +43,7 @@ async function voices() {
 
 let creating;
 let audioReady;
+const modelCache = 'companion-kokoro-v1';
 chrome.runtime.onMessage.addListener((message, sender, respond) => {
   if (message.type === 'kokoro-ready' && sender.url === chrome.runtime.getURL('offscreen.html')) {
     audioReady?.();
@@ -50,12 +51,19 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
     return;
   }
   if (message.type === 'kokoro-status' && sender.tab) {
-    caches.match('https://companion.invalid/kokoro-ready', { cacheName: 'companion-kokoro-v1' }).then(
+    caches.match('https://companion.invalid/kokoro-ready', { cacheName: modelCache }).then(
       (file) => respond(!!file),
       (error) => {
         console.error('Could not check Kokoro installation:', error);
         respond(false);
       },
+    );
+    return true;
+  }
+  if (message.type === 'kokoro-remove' && sender.tab) {
+    removeAI().then(
+      () => respond({ removed: true }),
+      (error) => respond({ error: String(error) }),
     );
     return true;
   }
@@ -133,6 +141,18 @@ function connectAudio(port, request, complete) {
 // Chrome has one speech queue across tabs. A stale player must not stop its replacement.
 let owner;
 let aiSession;
+async function removeAI() {
+  if (aiSession) {
+    owner.disconnect();
+    owner = undefined;
+    stopOwner();
+  }
+  // Release the loaded model as well as the files in extension storage.
+  await creating;
+  if (await chrome.offscreen.hasDocument()) await chrome.offscreen.closeDocument();
+  await caches.delete(modelCache);
+}
+
 function stopOwner() {
   if (aiSession) aiSession.close();
   else chrome.tts.stop();

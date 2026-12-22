@@ -5,7 +5,7 @@ import karen from './karen.svg';
 import { aiVoices } from './kokoro';
 import { capture, highlights, type Passage, readingBlocks, selectionRange } from './page';
 import ParagraphButtons from './ParagraphButtons';
-import { control, extension, hasAI, installAI, localVoices, speak, wordAt } from './speech';
+import { control, extension, hasAI, installAI, localVoices, removeAI, speak, wordAt } from './speech';
 import { type Colors, defaults, foreground, readColors, themeStyle } from './theme';
 
 const speedRange = { min: 0.5, max: 3, step: 0.05 };
@@ -23,7 +23,8 @@ export default function App({ close, request, range }: Props) {
   const [selection, setSelection] = useState(range);
   const [voices, setVoices] = useState<string[]>();
   const [download, setDownload] = useState<number>();
-  const [downloadError, setDownloadError] = useState('');
+  const [removing, setRemoving] = useState(false);
+  const [voiceError, setVoiceError] = useState('');
   const [voice, setVoice] = useState('');
   const [colors, setColors] = useState(defaults);
   const settings = useRef<HTMLDialogElement>(null);
@@ -248,16 +249,35 @@ export default function App({ close, request, range }: Props) {
     }
   }
   async function addVoices() {
-    setDownloadError('');
+    setVoiceError('');
     setDownload(0);
     try {
       await installAI(setDownload);
       setVoices((current) => [...new Set([...(current ?? []), ...aiVoices])]);
       if (!voice) setVoice(aiVoices[0]);
     } catch (reason) {
-      setDownloadError(`${String(reason)} Check your connection and retry.`);
+      setVoiceError(`${String(reason)} Check your connection and retry.`);
     } finally {
       setDownload(undefined);
+    }
+  }
+  async function removeVoices() {
+    setVoiceError('');
+    setRemoving(true);
+    if (aiVoices.includes(voice)) stop();
+    try {
+      await removeAI();
+      const remaining = voices?.filter((name) => !aiVoices.includes(name)) ?? [];
+      setVoices(remaining);
+      if (aiVoices.includes(voice)) {
+        const fallback = remaining[0] ?? '';
+        setVoice(fallback);
+        save('voice', fallback);
+      }
+    } catch (reason) {
+      setVoiceError(`Could not remove voices. ${String(reason)}`);
+    } finally {
+      setRemoving(false);
     }
   }
   const idleAction = selection ? 'Read selection' : 'Read from here';
@@ -383,7 +403,7 @@ export default function App({ close, request, range }: Props) {
             <div key={group} className="voices" role="group" aria-label={group}>
               <span>{group}</span>
               {names.map((name) => (
-                <button key={name} title={name} aria-label={name} aria-pressed={name === voice} onClick={() => choose(name)}>
+                <button key={name} title={name} aria-label={name} aria-pressed={name === voice} disabled={removing} onClick={() => choose(name)}>
                   <img src={name === 'Karen' || name === 'Heart' ? karen : daniel} alt="" draggable={false} />
                   {name === voice && <Check size={12} />}
                 </button>
@@ -391,6 +411,14 @@ export default function App({ close, request, range }: Props) {
             </div>
           );
         })}
+        {voices?.includes(aiVoices[0]) && (
+          <div className="ai-storage">
+            <span>~94 MB</span>
+            <button disabled={removing} onClick={() => void removeVoices()}>
+              {removing ? 'Removing…' : 'Remove AI voices'}
+            </button>
+          </div>
+        )}
         {voices && !voices.includes(aiVoices[0]) && (
           <div className="ai-install">
             <strong>Kokoro AI</strong>
@@ -398,9 +426,9 @@ export default function App({ close, request, range }: Props) {
             <button disabled={download !== undefined} aria-live="polite" onClick={() => void addVoices()}>
               {download === undefined ? 'Download voices · 94 MB' : `Downloading… ${download}%`}
             </button>
-            {downloadError && <div role="alert">{downloadError}</div>}
           </div>
         )}
+        {voiceError && <div role="alert">{voiceError}</div>}
         {(['background', 'accent'] as const).map((key) => (
           <label key={key}>
             {key === 'background' ? 'Background' : 'Accent'}

@@ -239,6 +239,22 @@ dialog input::-webkit-color-swatch {
 .voices span {
   flex: 1;
 }
+.ai-storage {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: -4px 0 10px;
+  font-size: 12px;
+}
+.ai-storage button {
+  width: auto;
+  padding: 0 10px;
+  background: var(--well);
+  border-radius: 10px;
+}
+.ai-storage button:hover:enabled {
+  text-decoration: underline;
+}
 .ai-install {
   display: grid;
   gap: 4px;
