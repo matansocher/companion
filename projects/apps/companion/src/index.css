@@ -108,7 +108,7 @@ input:focus-visible {
 .transport {
   justify-content: center;
   gap: 15px;
-  margin: 4px 0 9px;
+  margin: 7px 0 9px;
 }
 .transport button {
   height: 32px;
@@ -119,8 +119,8 @@ header .primary {
   min-width: 34px;
 }
 .transport .primary {
-  height: 48px;
-  width: 48px;
+  height: 40px;
+  width: 40px;
 }
 .primary:enabled,
 .paragraph[data-active='true'] {
@@ -138,8 +138,8 @@ button.paragraph:hover:enabled {
   fill: currentColor;
 }
 .transport .primary svg {
-  height: 21px;
-  width: 21px;
+  height: 18px;
+  width: 18px;
 }
 .follow {
   border-radius: 8px;
