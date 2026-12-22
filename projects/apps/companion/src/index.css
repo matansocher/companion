@@ -27,7 +27,7 @@ input {
   position: absolute;
   right: 24px;
   bottom: 24px;
-  width: min(252px, 100vw - 16px);
+  width: min(236px, 100vw - 16px);
   height: fit-content;
   max-height: calc(100vh - 16px);
   overflow: auto;
