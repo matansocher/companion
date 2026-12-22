@@ -34,7 +34,7 @@ export default function ParagraphButtons({ items, active, playing, onPlay }: Pro
     function enter(event: Event) {
       const target = event.target;
       if (!(target instanceof Element)) return;
-      if (event.composedPath().some((node) => node instanceof Element && node.matches('button.paragraph'))) {
+      if (target.matches('companion-reader')) {
         clearTimeout(hide);
         return;
       }

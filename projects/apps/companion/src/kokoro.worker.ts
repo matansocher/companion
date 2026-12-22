@@ -1,6 +1,7 @@
 import { env, InferenceSession, Tensor } from 'onnxruntime-web/wasm';
 import { phonemize } from 'phonemizer';
-import { type assets, readAsset, wordTimes } from './kokoro';
+import { type assets, readAsset, wordTimes } from './kokoro.ts';
+import { pronunciation } from './pronunciation.ts';
 
 env.wasm.numThreads = self.crossOriginIsolated ? Math.min(4, navigator.hardwareConcurrency) : 1;
 env.wasm.wasmPaths = new URL('/', self.location.href).href;
@@ -43,21 +44,22 @@ async function synthesize(text: string, voice: 'Heart' | 'Michael', id: number) 
     await new Promise((resolve) => setTimeout(resolve, 0));
   }
   const encode = (value: string) => Array.from(value, (c) => vocab[c]).filter((n) => n > 0);
-  const segmenter = new Intl.Segmenter('en', { granularity: 'word' });
-  const segments = [...segmenter.segment(text)];
-  // Keep sentence stress and weak forms when eSpeak preserves word boundaries.
-  // Numbers and abbreviations can expand to several words, so align those individually.
-  const phrase = text.length <= 500 ? (await phonemize(text, 'en-us')).join(' ').trim().split(/\s+/) : [];
-  const aligned = phrase.length === segments.filter((part) => part.isWordLike).length;
+  const segments = pronunciation(text);
+  // Keep sentence stress and weak forms, but never distribute an expansion over adjacent cues.
+  const plain = segments.every(({ spoken, charIndex, length, isWord }) => !isWord || spoken === text.slice(charIndex, charIndex + length));
+  const phrase = plain && text.length <= 500 ? (await phonemize(text, 'en-us')).join(' ').trim().split(/\s+/) : [];
+  const aligned = phrase.length === segments.filter((part) => part.isWord).length;
   let position = 0;
-  for (const { segment, index, isWordLike } of segments) {
+  let pause = false;
+  for (const { spoken, charIndex, length, isWord } of segments) {
     if (id !== revision) return;
-    if (!isWordLike) {
-      if (tokens.length < 480) tokens.push(...encode(segment.replace(/\s+/g, ' ')).slice(0, 8));
+    if (!isWord) {
+      if (/[,;:.!?]/.test(spoken)) pause = true;
+      if (tokens.length < 480) tokens.push(...encode(spoken).slice(0, 8));
       continue;
     }
-    const pronunciation = aligned ? phrase[position++] : (await phonemize(segment, 'en-us')).join(' ');
-    const phones = pronunciation
+    const phonemes = aligned ? phrase[position++] : (await phonemize(spoken, 'en-us')).join(' ');
+    const phones = phonemes
       .replace(/ɚ/g, 'əɹ')
       .replace(/ɝ/g, 'ɜɹ')
       .replace(/oʊ/g, 'O')
@@ -69,9 +71,21 @@ async function synthesize(text: string, voice: 'Heart' | 'Michael', id: number) 
       .replace(/dʒ/g, 'ʤ');
     const part = encode(phones);
     if (!part.length) continue;
-    if (part.length > 510) throw new Error('This word is too long for Kokoro.');
-    if (tokens.length + part.length > 64 || (tokens.length > 28 && /[,;:]\s*$/.test(text.slice(Math.max(0, index - 4), index)))) await flush();
-    words.push({ token: tokens.length, charIndex: index, length: segment.length });
+    // Prefer a complete clause to a mid-phrase cut; let the model voice short pauses itself.
+    if (tokens.length + part.length > 64 || (tokens.length > 20 && pause)) await flush();
+    if (id !== revision) return;
+    if (!words.length && tokens.length + part.length > 511) tokens = [0];
+    pause = false;
+    // Long URLs can exceed one model input. Continue highlighting the same source span.
+    while (part.length > 510) {
+      const boundary = part.lastIndexOf(vocab[' '], 509);
+      if (boundary <= 0) throw new Error('This word is too long for Kokoro.');
+      words.push({ token: tokens.length, charIndex, length });
+      tokens.push(...part.splice(0, boundary + 1));
+      await flush();
+      if (id !== revision) return;
+    }
+    words.push({ token: tokens.length, charIndex, length });
     tokens.push(...part);
   }
   await flush();
@@ -81,13 +95,19 @@ async function synthesize(text: string, voice: 'Heart' | 'Michael', id: number) 
 let queue = Promise.resolve();
 self.onmessage = ({ data }: MessageEvent<{ id?: number; action: string; text: string; voice: 'Heart' | 'Michael' }>) => {
   const id = data.id ?? 0;
-  revision = id;
+  const warm = data.action === 'warm';
+  if (!warm) revision = id;
   queue = queue
     .then(async () => {
+      if (warm) {
+        model ??= await load();
+        self.postMessage({ id, ready: true });
+        return;
+      }
       if (id !== revision) return;
       if (data.action === 'speak') await synthesize(data.text, data.voice, id);
     })
     .catch((error: unknown) => {
-      if (id === revision) self.postMessage({ id, error: String(error) });
+      if (warm || id === revision) self.postMessage({ id, error: String(error) });
     });
 };

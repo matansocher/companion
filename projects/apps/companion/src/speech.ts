@@ -1,4 +1,4 @@
-import { controlAI, playAI, unloadAI } from './audio.ts';
+import { controlAI, playAI, setPlaybackRate, unloadAI, warmAudio } from './audio.ts';
 import { aiVoices, cachedFiles, clearPreviewFiles, completeInstall, download } from './kokoro.ts';
 
 export type Sentence = { text: string; offset: number };
@@ -50,18 +50,25 @@ export async function removeAI() {
   }
 }
 
-export function installAI(update: (progress: number) => void) {
-  if (!extension) return download(update);
+function prepareAI(name: 'kokoro-install' | 'kokoro-warm', update?: (progress: number) => void) {
   return new Promise<void>((resolve, reject) => {
-    const installer = chrome.runtime.connect({ name: 'kokoro-install' });
-    installer.onDisconnect.addListener(() => reject(new Error(chrome.runtime.lastError?.message || 'Download interrupted.')));
-    installer.onMessage.addListener((event: { progress?: number; ready?: boolean; error?: string }) => {
-      if (event.progress !== undefined) return update(event.progress);
+    const connection = chrome.runtime.connect({ name });
+    connection.onDisconnect.addListener(() => reject(new Error(chrome.runtime.lastError?.message || 'Voice preparation interrupted.')));
+    connection.onMessage.addListener((event: { progress?: number; ready?: boolean; error?: string }) => {
+      if (event.progress !== undefined) return update?.(event.progress);
       if (event.ready) resolve();
       else reject(new Error(event.error));
-      installer.disconnect();
+      connection.disconnect();
     });
   });
+}
+
+export function installAI(update: (progress: number) => void) {
+  return extension ? prepareAI('kokoro-install', update) : download(update);
+}
+
+export async function warmAI(): Promise<void> {
+  return extension ? prepareAI('kokoro-warm') : warmAudio();
 }
 
 export async function localVoices() {
@@ -77,7 +84,7 @@ export async function localVoices() {
 let port: chrome.runtime.Port | undefined;
 let previewAI = false;
 
-export function speak(text: string, voiceName: string, rate: number, onEvent: (event: chrome.tts.TtsEvent) => void, ahead: string[] = []) {
+export function speak(text: string, voiceName: string, rate: number, onEvent: (event: chrome.tts.TtsEvent) => void, ahead: string[] = [], pauseMs = 0) {
   if (extension) {
     const connection = chrome.runtime.connect({ name: 'companion-speech' });
     port = connection;
@@ -98,14 +105,14 @@ export function speak(text: string, voiceName: string, rate: number, onEvent: (e
       }
       onEvent(event);
     });
-    connection.postMessage({ action: 'speak', text, voice: voiceName, rate, ahead });
+    connection.postMessage({ action: 'speak', text, voice: voiceName, rate, ahead, pauseMs });
     return () => {
       release();
       connection.disconnect();
     };
   }
   previewAI = aiVoices.includes(voiceName);
-  if (previewAI) return playAI(text, voiceName, rate, onEvent, ahead).stop;
+  if (previewAI) return playAI(text, voiceName, rate, onEvent, ahead, pauseMs).stop;
   const voice = speechSynthesis.getVoices().find((v) => v.localService && v.name === voiceName);
   if (!voice) return onEvent({ type: 'error', errorMessage: 'Choose an installed English voice.' });
   const utterance = new SpeechSynthesisUtterance(text);
@@ -118,6 +125,11 @@ export function speak(text: string, voiceName: string, rate: number, onEvent: (e
   utterance.onerror = (e) => onEvent({ type: 'error', errorMessage: e.error });
   speechSynthesis.speak(utterance);
   return () => speechSynthesis.cancel();
+}
+
+export function setAIRate(rate: number, ahead: string[]): void {
+  if (extension) port?.postMessage({ action: 'rate', rate, ahead });
+  else if (previewAI) setPlaybackRate(rate, ahead);
 }
 
 export function control(action: 'pause' | 'resume') {

@@ -1,7 +1,31 @@
 import { type AudioChunk, download, type Result } from './kokoro.ts';
 
 function createWorker() {
-  return new Worker(new URL('./kokoro.worker.ts', import.meta.url), { type: 'module' });
+  const worker = new Worker(new URL('./kokoro.worker.ts', import.meta.url), { type: 'module' });
+  worker.onerror = (event) => {
+    const errorMessage = event.message || 'Kokoro failed to start.';
+    active?.stop({ type: 'error', errorMessage });
+    unloadAI(errorMessage);
+  };
+  worker.onmessage = ({ data }: MessageEvent<(Result | { ready: true }) & { id: number }>) => {
+    const warm = warming.get(data.id);
+    if (warm) {
+      warming.delete(data.id);
+      if ('error' in data) warm.reject(new Error(data.error));
+      else warm.resolve();
+      return;
+    }
+    if (data.id !== revision || 'ready' in data) return;
+    const entry = buffer.find((item) => !item.finished);
+    if (!entry) return;
+    if ('samples' in data) entry.chunks.push(data);
+    else {
+      entry.finished = true;
+      if ('error' in data) entry.error = data.error;
+    }
+    if (entry === buffer[0]) active?.next();
+  };
+  return worker;
 }
 
 // HTMLAudioElement preserves pitch when playback speed changes.
@@ -28,23 +52,43 @@ function audioUrl(samples: Float32Array) {
 
 let engine: Worker | undefined;
 let requestId = 0;
+let revision = 0;
+const warming = new Map<number, { resolve: () => void; reject: (error: Error) => void }>();
 let active: ReturnType<typeof playback> | undefined;
 type SentenceAudio = { text: string; voice: string; chunks: AudioChunk[]; finished: boolean; error?: string };
 const buffer: SentenceAudio[] = [];
 let expiry: number | undefined;
 
+export function warmAudio() {
+  return new Promise<void>((resolve, reject) => {
+    engine ??= createWorker();
+    const id = ++requestId;
+    warming.set(id, { resolve, reject });
+    engine.postMessage({ action: 'warm', id });
+  });
+}
+
 function discard(worker: Worker) {
   clearTimeout(expiry);
   buffer.length = 0;
-  worker.onmessage = null;
   worker.postMessage({ action: 'stop' });
 }
 
-function playback(worker: Worker, sentence: SentenceAudio, rate: number, emit: (event: chrome.tts.TtsEvent) => void) {
+function playback(worker: Worker, sentence: SentenceAudio, rate: number, emit: (event: chrome.tts.TtsEvent) => void, ahead: string[], pauseMs: number) {
   let audio: HTMLAudioElement | undefined;
   let timer: number | undefined;
+  let gapTimer: number | undefined;
+  let gapStart = 0;
+  let started = false;
   let paused = false;
   let stopped = false;
+  function extendQueue() {
+    const { voice } = sentence;
+    for (const text of ahead.slice(buffer.length - 1)) {
+      buffer.push({ text, voice, chunks: [], finished: false });
+      worker.postMessage({ action: 'speak', text, voice, id: revision });
+    }
+  }
   function clear() {
     clearInterval(timer);
     if (!audio) return;
@@ -56,6 +100,7 @@ function playback(worker: Worker, sentence: SentenceAudio, rate: number, emit: (
     if (stopped) return;
     stopped = true;
     active = undefined;
+    clearTimeout(gapTimer);
     clear();
     if (event?.type === 'end' && buffer.length > 1) {
       buffer.shift();
@@ -66,11 +111,14 @@ function playback(worker: Worker, sentence: SentenceAudio, rate: number, emit: (
   }
   const fail = (error: unknown) => stop({ type: 'error', errorMessage: String(error) });
   function next() {
-    if (stopped || audio || paused) return;
+    if (stopped || !started || audio || paused || gapTimer !== undefined) return;
     if (sentence.error !== undefined) return fail(sentence.error);
     const chunk = sentence.chunks.shift();
     if (!chunk) {
-      if (sentence.finished) stop({ type: 'end' });
+      if (!sentence.finished) return;
+      if (pauseMs <= 0) return stop({ type: 'end' });
+      gapStart = performance.now();
+      gapTimer = window.setTimeout(() => stop({ type: 'end' }), pauseMs);
       return;
     }
     const player = new Audio(audioUrl(chunk.samples));
@@ -96,51 +144,54 @@ function playback(worker: Worker, sentence: SentenceAudio, rate: number, emit: (
   return {
     stop,
     next,
+    start() {
+      if (stopped) return;
+      started = true;
+      extendQueue();
+      next();
+    },
+    setRate(speed: number, upcoming: string[]) {
+      if (stopped) return;
+      rate = speed;
+      if (audio) audio.playbackRate = speed;
+      ahead = upcoming;
+      if (started) extendQueue();
+    },
     control(action: 'pause' | 'resume') {
+      if (stopped) return;
       paused = action === 'pause';
-      if (paused) audio?.pause();
-      else if (audio) void audio.play().catch(fail);
+      if (paused) {
+        audio?.pause();
+        if (gapTimer !== undefined) {
+          clearTimeout(gapTimer);
+          gapTimer = undefined;
+          pauseMs -= performance.now() - gapStart;
+        }
+      } else if (audio) void audio.play().catch(fail);
       else next();
     },
   };
 }
 
-export function playAI(text: string, voice: string, rate: number, emit: (event: chrome.tts.TtsEvent) => void, ahead: string[] = []) {
+export function playAI(text: string, voice: string, rate: number, emit: (event: chrome.tts.TtsEvent) => void, ahead: string[] = [], pauseMs = 0) {
   active?.stop({ type: 'interrupted' });
   engine ??= createWorker();
   const worker = engine;
   clearTimeout(expiry);
   const texts = [text, ...ahead];
-  if (buffer.some((entry, i) => entry.voice !== voice || entry.text !== texts[i])) discard(worker);
+  // Slowing down can shrink the requested window; let already queued audio drain.
+  if (buffer.some((entry, i) => entry.voice !== voice || (i < texts.length && entry.text !== texts[i]))) discard(worker);
   const continuing = buffer.length > 0;
-  if (!continuing) requestId++;
-  const id = requestId;
-  const additions = texts.slice(buffer.length);
-  for (const text of additions) buffer.push({ text, voice, chunks: [], finished: false });
-  const session = playback(worker, buffer[0], rate, emit);
+  if (!continuing) {
+    revision = ++requestId;
+    buffer.push({ text, voice, chunks: [], finished: false });
+  }
+  const session = playback(worker, buffer[0], rate, emit, ahead, pauseMs);
   active = session;
-  worker.onerror = (event) => {
-    if (active) active.stop({ type: 'error', errorMessage: event.message || 'Kokoro failed to start.' });
-    else discard(worker);
-    worker.terminate();
-    engine = undefined;
-  };
-  // The worker serializes sentences with the same revision; a stop invalidates the whole queue.
-  worker.onmessage = ({ data }: MessageEvent<Result & { id: number }>) => {
-    if (data.id !== id) return;
-    const entry = buffer.find((item) => !item.finished);
-    if (!entry) return;
-    if ('samples' in data) entry.chunks.push(data);
-    else {
-      entry.finished = true;
-      if ('error' in data) entry.error = data.error;
-    }
-    if (entry === buffer[0]) active?.next();
-  };
   function enqueue() {
     if (active !== session) return;
-    for (const text of additions) worker.postMessage({ action: 'speak', text, voice, id });
-    session.next();
+    if (!continuing) worker.postMessage({ action: 'speak', text, voice, id: revision });
+    session.start();
   }
   // Debounce manual changes, never a buffered sentence transition.
   if (continuing) queueMicrotask(enqueue);
@@ -152,7 +203,13 @@ export function controlAI(action: 'pause' | 'resume') {
   active?.control(action);
 }
 
-export function unloadAI() {
+export function setPlaybackRate(rate: number, ahead: string[]) {
+  active?.setRate(rate, ahead);
+}
+
+export function unloadAI(reason = 'AI voices unloaded.') {
+  for (const warm of warming.values()) warm.reject(new Error(reason));
+  warming.clear();
   active?.stop();
   if (engine && buffer.length) discard(engine);
   engine?.terminate();
@@ -171,13 +228,19 @@ export function listenForAudio() {
       connected = false;
       session?.stop();
     });
-    port.onMessage.addListener(({ action, text, voice, rate, ahead }: { action: string; text: string; voice: string; rate: number; ahead?: string[] }) => {
-      if (action === 'install') {
-        void download((progress) => send({ progress })).then(
-          () => send({ ready: true }),
-          (error: unknown) => send({ error: String(error) }),
-        );
-      } else if (action === 'speak') session = playAI(text, voice, rate, send, ahead);
+    async function prepare(action: 'warm' | 'install') {
+      try {
+        if (action === 'warm') await warmAudio();
+        else await download((progress) => send({ progress }));
+        send({ ready: true });
+      } catch (error) {
+        send({ error: String(error) });
+      }
+    }
+    port.onMessage.addListener(({ action, text, voice, rate, ahead, pauseMs }: { action: string; text: string; voice: string; rate: number; ahead?: string[]; pauseMs?: number }) => {
+      if (action === 'install' || action === 'warm') void prepare(action);
+      else if (action === 'speak') session = playAI(text, voice, rate, send, ahead, pauseMs);
+      else if (action === 'rate') session?.setRate(rate, ahead ?? []);
       else if (action === 'pause' || action === 'resume') session?.control(action);
     });
   });

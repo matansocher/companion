@@ -26,7 +26,8 @@ function open(selection = false) {
     close();
     host = document.createElement('companion-reader');
     host.style.cssText = 'all:initial!important;position:fixed!important;inset:0!important;pointer-events:none!important;z-index:2147483647!important';
-    const shadow = host.attachShadow({ mode: 'open' });
+    // Keep cross-site reading history out of the host page's DOM.
+    const shadow = host.attachShadow({ mode: extension ? 'closed' : 'open' });
     const sheet = new CSSStyleSheet();
     sheet.replaceSync(css);
     shadow.adoptedStyleSheets = [sheet];

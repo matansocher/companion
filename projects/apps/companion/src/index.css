@@ -184,13 +184,84 @@ footer {
   border-top: 1px solid var(--rule);
 }
 dialog {
-  width: min(268px, 100vw - 24px);
+  width: min(304px, 100vw - 24px);
+  max-height: calc(100dvh - 32px);
+  overscroll-behavior: contain;
   padding: 14px 18px;
   border: 1px solid var(--rule);
   border-radius: 20px;
   background: var(--surface);
   box-shadow: 0 16px 56px #05091650;
   direction: ltr;
+}
+.shade {
+  position: fixed;
+  border-radius: 8px;
+  pointer-events: none;
+  box-shadow: 0 0 0 150vmax rgb(4 9 18 / 42%);
+}
+input[type='checkbox'] {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+.history-open,
+details,
+.entry {
+  border-top: 1px solid var(--rule);
+  border-radius: 0;
+  width: 100%;
+  text-align: left;
+}
+.history-open {
+  height: 44px;
+  justify-content: start;
+  gap: 8px;
+}
+summary {
+  padding: 12px 0;
+  cursor: pointer;
+}
+details div,
+.entry {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 0 10px;
+}
+kbd,
+.entry small {
+  font: 500 12px system-ui;
+  color: color-mix(in srgb, var(--ink) 75%, var(--surface));
+}
+.history {
+  width: min(344px, 100vw - 24px);
+  max-height: min(420px, 100dvh - 32px);
+}
+.entry {
+  height: auto;
+  padding: 12px 4px;
+  color: var(--ink);
+  text-decoration: none;
+}
+.entry:hover {
+  background: var(--well);
+}
+.entry span,
+.entry small {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.entry small {
+  margin-top: 3px;
+}
+.entry b {
+  font-variant-numeric: tabular-nums;
 }
 dialog::backdrop {
   background: #080e1c55;

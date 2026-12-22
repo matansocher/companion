@@ -8,7 +8,7 @@ This file holds conventions and workflow. Setup and scripts for humans live in `
 
 ## TL;DR for a fresh agent
 
-- **What this is:** a Manifest V3 Chrome extension that reads selected text or page blocks aloud with local macOS voices and highlights the current word. The floating React player runs in a Shadow DOM on the active page.
+- **What this is:** a Manifest V3 Chrome extension that reads selected text or page blocks aloud with local macOS or Kokoro voices and highlights the current word. The floating React player runs in a closed Shadow DOM on the active page (open for the preview).
 - **Extension source:** `projects/apps/companion`. UI code in `src/`; `public/` holds `manifest.json`, the service worker `background.js` and icons, copied as-is into the build.
 - **Build output:** `dist/apps/companion`. This is the folder Chrome loads with "Load unpacked".
 - **API:** `projects/apps/companion-api` is an Express skeleton with only `GET /health`. The extension does not call it today.
@@ -66,6 +66,9 @@ projects/
         ParagraphButtons.tsx # hover and keyboard controls for page blocks
         page.ts         # block discovery, selection, DOM ranges and highlights
         speech.ts       # text segmentation, voice discovery and speech transport
+        history.ts      # local page metadata and resume positions
+        audio.ts        # Kokoro playback, timing and lookahead
+        pronunciation.ts # spoken forms with original UTF-16 ranges
         theme.ts        # preference validation and contrast
         preview.ts      # development gallery only
         *.test.tsx      # Vitest + Testing Library tests, next to the code
@@ -84,10 +87,10 @@ Put new UI code under `src/components/` (components), `src/lib/` (helpers, chrom
 ## Chrome extension rules
 
 - **Inject on demand.** Toolbar clicks, the selection menu and the `read-selection` command reach `background.js`. It sends `companion-open` to the top frame, injecting `reader.js` only if no listener exists. Keep the Vite IIFE filename stable and reuse the existing player.
-- **Minimal permissions.** `activeTab` and `scripting` enable user-initiated injection, `contextMenus` adds the selection action, `tts` provides speech and `storage` saves preferences. There are no persistent host permissions. Use `add-permission` before expanding access.
+- **Minimal permissions.** `activeTab` and `scripting` enable user-initiated injection, `contextMenus` adds the selection action, `tts` provides Mac speech, `offscreen` hosts Kokoro and `storage` saves preferences and reading history. There are no persistent host permissions. Use `add-permission` before expanding access.
 - **`background.js` is a service worker.** No DOM, no `window`, no `localStorage`. It is killed when idle, so never keep state in module variables you can't lose; persist to `chrome.storage`. Register listeners at the top level synchronously.
 - **Speech ownership.** `companion-voices` is a one-shot runtime message. Playback uses a `companion-speech` port for commands and TTS events. Only the current owner may control Chrome's shared speech queue; ignore stale events and disconnects from other tabs.
-- **Keep reading local.** Use Karen or Daniel with word and end events. Store only voice, speed and colors in `chrome.storage.local`, never page text. The development preview uses Web Speech and `localStorage` instead.
+- **Keep reading local.** Use Karen or Daniel with word and end events, or Kokoro in the local worker. Save preferences and limited resume metadata in `chrome.storage.local`, not article bodies, selections or generated audio. Exclude incognito and file pages from history. The development preview uses Web Speech, `localStorage` and IndexedDB.
 - **Protect the host page.** Map UTF-16 speech offsets back to the original text nodes with ranges and CSS Custom Highlights. Don't wrap words or rewrite page markup. Clean up highlights, listeners and temporary tab stops on close.
 - **CSP:** MV3 forbids remote code and `eval`. Bundle everything; don't load scripts from CDNs.
 

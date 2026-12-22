@@ -115,7 +115,7 @@ function connectAudio(port, request, complete) {
   }
   function fail(reason) {
     const error = String(reason);
-    finish(request.action === 'install' ? { error } : { type: 'error', errorMessage: error });
+    finish(request.action === 'speak' ? { type: 'error', errorMessage: error } : { error });
   }
   port.onDisconnect.addListener(close);
   ensureAudio()
@@ -134,6 +134,10 @@ function connectAudio(port, request, complete) {
     .catch(fail);
   return {
     close,
+    setRate(rate, ahead) {
+      if (audio) audio.postMessage({ action: 'rate', rate, ahead });
+      else Object.assign(request, { rate, ahead });
+    },
     control(action) {
       paused = action === 'pause';
       audio?.postMessage({ action });
@@ -162,8 +166,9 @@ function stopOwner() {
   aiSession = undefined;
 }
 chrome.runtime.onConnect.addListener((port) => {
-  if (port.name === 'kokoro-install' && port.sender?.tab) {
-    connectAudio(port, { action: 'install' }, (event) => port.postMessage(event));
+  if ((port.name === 'kokoro-install' || port.name === 'kokoro-warm') && port.sender?.tab) {
+    const action = port.name === 'kokoro-install' ? 'install' : 'warm';
+    connectAudio(port, { action }, (event) => port.postMessage(event));
     return;
   }
   if (port.name !== 'companion-speech' || !port.sender.tab) return;
@@ -172,7 +177,7 @@ chrome.runtime.onConnect.addListener((port) => {
     owner = undefined;
     stopOwner();
   });
-  port.onMessage.addListener(async ({ action, text, voice, rate, ahead }) => {
+  port.onMessage.addListener(async ({ action, text, voice, rate, ahead, pauseMs }) => {
     if (action === 'speak') {
       const previous = owner;
       owner = port;
@@ -181,7 +186,7 @@ chrome.runtime.onConnect.addListener((port) => {
         stopOwner();
       }
       if (voice === 'Heart' || voice === 'Michael') {
-        aiSession = connectAudio(port, { action, text, voice, rate, ahead }, (event) => {
+        aiSession = connectAudio(port, { action, text, voice, rate, ahead, pauseMs }, (event) => {
           if (owner !== port) return;
           owner = undefined;
           aiSession = undefined;
@@ -208,6 +213,8 @@ chrome.runtime.onConnect.addListener((port) => {
         owner = undefined;
         port.postMessage({ type: 'error', errorMessage: error.message });
       }
+    } else if (owner === port && action === 'rate') {
+      aiSession?.setRate(rate, ahead);
     } else if (owner === port && (action === 'pause' || action === 'resume')) {
       if (aiSession) return aiSession.control(action);
       if (action === 'pause') chrome.tts.pause();

@@ -2,20 +2,21 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { playAI, unloadAI } from '../src/audio.ts';
 import { assets, base, completeInstall, wordTimes } from '../src/kokoro.ts';
-import { splitText, wordAt } from '../src/speech.ts';
+import { control, setAIRate, speak, splitText, warmAI, wordAt } from '../src/speech.ts';
 
-test('Kokoro buffers two sentences without playing early or regenerating them on advance', async (t) => {
+function mockAudio(t) {
   const requests = [];
   const players = [];
-  const events = [];
   let worker;
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  t.mock.method(performance, 'now', () => Date.now());
   globalThis.window = globalThis;
   globalThis.Worker = class {
     constructor() {
       worker = this;
     }
     postMessage(message) {
-      if (message.action === 'speak') requests.push(message);
+      requests.push(message);
     }
     terminate() {}
   };
@@ -33,16 +34,22 @@ test('Kokoro buffers two sentences without playing early or regenerating them on
     delete globalThis.Worker;
     delete globalThis.window;
   });
+  return { requests, players, reply: (data) => worker.onmessage({ data }) };
+}
+
+test('Kokoro buffers two sentences without playing early or regenerating them on advance', async (t) => {
+  const { requests, players, reply } = mockAudio(t);
+  const events = [];
   const read = (text, ahead) => playAI(text, 'Heart', 1, (event) => events.push(event.type), ahead);
   read('One', ['Two', 'Three']);
-  await new Promise((resolve) => setTimeout(resolve, 160));
+  t.mock.timers.tick(160);
   assert.deepEqual(
     requests.map((r) => r.text),
     ['One', 'Two', 'Three'],
   );
   for (const { id } of requests) {
-    worker.onmessage({ data: { id, samples: Float32Array.of(0), cues: [] } });
-    worker.onmessage({ data: { id, end: true } });
+    reply({ id, samples: Float32Array.of(0), cues: [] });
+    reply({ id, end: true });
   }
   assert.equal(players.length, 1);
   assert.deepEqual(events, []);
@@ -59,6 +66,68 @@ test('Kokoro buffers two sentences without playing early or regenerating them on
   read('Three', []);
   await Promise.resolve();
   assert.equal(players.length, 2);
+});
+
+test('warmup replies never interrupt live rate changes or replace the queued revision', async (t) => {
+  const { requests, players, reply } = mockAudio(t);
+  const events = [];
+  const warm = warmAI();
+  assert.equal(requests[0].action, 'warm');
+  speak('One', 'Heart', 1, (event) => events.push(event.type), ['Two']);
+  setAIRate(1.5, ['Two', 'Three']);
+  t.mock.timers.tick(150);
+  const { id } = requests[1];
+  reply({ id, samples: Float32Array.of(0), cues: [] });
+  assert.equal(players[0].playbackRate, 1.5);
+  reply({ id: requests[0].id, ready: true });
+  await warm;
+  const retry = warmAI();
+  reply({ id: requests.at(-1).id, error: 'Model unavailable' });
+  await assert.rejects(retry, /Model unavailable/);
+  setAIRate(2, ['Two', 'Three', 'Four', 'Five']);
+  assert.equal(players[0].playbackRate, 2);
+  assert.equal(players.length, 1);
+  assert.deepEqual(
+    requests.filter((r) => r.id === id).map((r) => r.text),
+    ['One', 'Two', 'Three', 'Four', 'Five'],
+  );
+  reply({ id, samples: Float32Array.of(0), cues: [] });
+  reply({ id, end: true });
+  players[0].onended();
+  assert.equal(players[1].playbackRate, 2);
+  setAIRate(1, ['Two', 'Three']);
+  players[1].onended();
+  assert.deepEqual(events, ['end']);
+  speak('Two', 'Heart', 1, () => {}, ['Three', 'Four']);
+  await Promise.resolve();
+  assert.equal(requests.length, 7);
+});
+
+test('sentence pauses retain only the unelapsed delay on resume and cancel on stop', (t) => {
+  const { requests, players, reply } = mockAudio(t);
+  const events = [];
+  function finishAudio() {
+    const stop = speak('Hi', 'Heart', 1, (event) => events.push(event.type), [], 300);
+    t.mock.timers.tick(150);
+    const { id } = requests.at(-1);
+    reply({ id, samples: Float32Array.of(0), cues: [] });
+    reply({ id, end: true });
+    players.at(-1).onended();
+    return stop;
+  }
+  finishAudio();
+  t.mock.timers.tick(100);
+  control('pause');
+  t.mock.timers.tick(500);
+  control('resume');
+  t.mock.timers.tick(199);
+  assert.deepEqual(events, []);
+  t.mock.timers.tick(1);
+  assert.deepEqual(events, ['end']);
+  const stop = finishAudio();
+  stop();
+  t.mock.timers.tick(500);
+  assert.deepEqual(events, ['end']);
 });
 
 test('an old ready marker cannot hide a missing model, voice or tokenizer', () => {
