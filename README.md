@@ -21,7 +21,7 @@ Voice, speed and color preferences are saved locally.
 
 ### Choosing a voice
 
-- **Kokoro AI:** Open **Settings → Download voices** while online. The first download (~94 MB) includes the [timestamped Kokoro model](https://huggingface.co/shawnahmed/Kokoro-82M-v1.0-ONNX-timestamped), tokenizer and two English voices. Choose the left portrait for Heart or the right for Michael. The first words can take a few seconds to prepare.
+- **Kokoro AI:** Open **Settings → Download voices** while online. The first download (~94 MB) includes the [timestamped Kokoro model](https://huggingface.co/shawnahmed/Kokoro-82M-v1.0-ONNX-timestamped), tokenizer and two English voices. Choose the left portrait for Heart or the right for Michael. The first words can take a few seconds to prepare. While reading, Kokoro prepares up to two sentences ahead in memory to reduce pauses, including between paragraphs.
 - **Mac voices:** Install Karen or Daniel in macOS Accessibility settings. No Kokoro download is needed.
 
 Choose **Settings → Remove AI voices** to delete the downloaded files and free about 94 MB. This stops Kokoro playback and switches to an available Mac voice if needed. You can download the voices again from Settings.

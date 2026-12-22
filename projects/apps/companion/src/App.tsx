@@ -185,6 +185,23 @@ export default function App({ close, request, range }: Props) {
   const followWord = useEffectEvent(() => {
     if (following) marks.current?.follow();
   });
+  const upcoming = useEffectEvent(() => {
+    if (!reading || !passage || !aiVoices.includes(voice)) return [];
+    const lines = passage.lines.slice(reading.index + 1, reading.index + 3);
+    // A selection ends at its own boundary, even if more blocks follow it.
+    for (let i = position + 1; position >= 0 && lines.length < 2 && i < items.length; i++) {
+      const next = capture(items[i]);
+      if (!next) break;
+      lines.push(...next.lines.slice(0, 2 - lines.length));
+    }
+    const ahead: string[] = [];
+    for (const { text } of lines) {
+      // Avoid buffering minutes of audio for unpunctuated text.
+      if (text.length > 1000) break;
+      ahead.push(text);
+    }
+    return ahead;
+  });
   const checkVoiceFiles = useEffectEvent(async () => {
     try {
       if (!(await hasAI())) {
@@ -206,7 +223,7 @@ export default function App({ close, request, range }: Props) {
       else progress.current.value = reading.index / (passage?.lines.length ?? 1);
     }
     marks.current?.clear();
-    const cancel = speak(text, voice, rate, (event) => {
+    const onEvent = (event: chrome.tts.TtsEvent) => {
       if (!live) return;
       if (event.type === 'word' && event.charIndex !== undefined) {
         const cue = wordAt(text, event.charIndex, event.length);
@@ -226,7 +243,8 @@ export default function App({ close, request, range }: Props) {
         if (event.type === 'error' && aiVoices.includes(voice)) void checkVoiceFiles();
         stop(event.errorMessage || 'Playback interrupted. Press play to restart.');
       }
-    });
+    };
+    const cancel = speak(text, voice, rate, onEvent, upcoming());
     return () => {
       if (!live) return;
       live = false;

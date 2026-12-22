@@ -172,7 +172,7 @@ chrome.runtime.onConnect.addListener((port) => {
     owner = undefined;
     stopOwner();
   });
-  port.onMessage.addListener(async ({ action, text, voice, rate }) => {
+  port.onMessage.addListener(async ({ action, text, voice, rate, ahead }) => {
     if (action === 'speak') {
       const previous = owner;
       owner = port;
@@ -181,7 +181,7 @@ chrome.runtime.onConnect.addListener((port) => {
         stopOwner();
       }
       if (voice === 'Heart' || voice === 'Michael') {
-        aiSession = connectAudio(port, { action, text, voice, rate }, (event) => {
+        aiSession = connectAudio(port, { action, text, voice, rate, ahead }, (event) => {
           if (owner !== port) return;
           owner = undefined;
           aiSession = undefined;

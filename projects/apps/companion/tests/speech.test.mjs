@@ -1,7 +1,65 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { playAI, unloadAI } from '../src/audio.ts';
 import { assets, base, completeInstall, wordTimes } from '../src/kokoro.ts';
 import { splitText, wordAt } from '../src/speech.ts';
+
+test('Kokoro buffers two sentences without playing early or regenerating them on advance', async (t) => {
+  const requests = [];
+  const players = [];
+  const events = [];
+  let worker;
+  globalThis.window = globalThis;
+  globalThis.Worker = class {
+    constructor() {
+      worker = this;
+    }
+    postMessage(message) {
+      if (message.action === 'speak') requests.push(message);
+    }
+    terminate() {}
+  };
+  globalThis.Audio = class {
+    constructor(src) {
+      this.src = src;
+      players.push(this);
+    }
+    async play() {}
+    pause() {}
+  };
+  t.after(() => {
+    unloadAI();
+    delete globalThis.Audio;
+    delete globalThis.Worker;
+    delete globalThis.window;
+  });
+  const read = (text, ahead) => playAI(text, 'Heart', 1, (event) => events.push(event.type), ahead);
+  read('One', ['Two', 'Three']);
+  await new Promise((resolve) => setTimeout(resolve, 160));
+  assert.deepEqual(
+    requests.map((r) => r.text),
+    ['One', 'Two', 'Three'],
+  );
+  for (const { id } of requests) {
+    worker.onmessage({ data: { id, samples: Float32Array.of(0), cues: [] } });
+    worker.onmessage({ data: { id, end: true } });
+  }
+  assert.equal(players.length, 1);
+  assert.deepEqual(events, []);
+  players[0].onended();
+  assert.deepEqual(events, ['end']);
+  const second = read('Two', ['Three', 'Four']);
+  await Promise.resolve();
+  assert.equal(players.length, 2);
+  assert.deepEqual(
+    requests.map((r) => r.text),
+    ['One', 'Two', 'Three', 'Four'],
+  );
+  second.stop();
+  read('Three', []);
+  await Promise.resolve();
+  assert.equal(players.length, 2);
+});
 
 test('an old ready marker cannot hide a missing model, voice or tokenizer', () => {
   const files = Object.keys(assets).map((path) => base + path);

@@ -29,12 +29,21 @@ function audioUrl(samples: Float32Array) {
 let engine: Worker | undefined;
 let requestId = 0;
 let active: ReturnType<typeof playback> | undefined;
-function playback(worker: Worker, id: number, rate: number, emit: (event: chrome.tts.TtsEvent) => void) {
-  const pending: AudioChunk[] = [];
+type SentenceAudio = { text: string; voice: string; chunks: AudioChunk[]; finished: boolean; error?: string };
+const buffer: SentenceAudio[] = [];
+let expiry: number | undefined;
+
+function discard(worker: Worker) {
+  clearTimeout(expiry);
+  buffer.length = 0;
+  worker.onmessage = null;
+  worker.postMessage({ action: 'stop' });
+}
+
+function playback(worker: Worker, sentence: SentenceAudio, rate: number, emit: (event: chrome.tts.TtsEvent) => void) {
   let audio: HTMLAudioElement | undefined;
   let timer: number | undefined;
   let paused = false;
-  let finished = false;
   let stopped = false;
   function clear() {
     clearInterval(timer);
@@ -48,16 +57,20 @@ function playback(worker: Worker, id: number, rate: number, emit: (event: chrome
     stopped = true;
     active = undefined;
     clear();
-    worker.onmessage = null;
-    worker.postMessage({ action: 'stop' });
+    if (event?.type === 'end' && buffer.length > 1) {
+      buffer.shift();
+      // Allow the reader to advance through React and the extension ports.
+      expiry = window.setTimeout(() => discard(worker), 5000);
+    } else discard(worker);
     if (event) emit(event);
   }
   const fail = (error: unknown) => stop({ type: 'error', errorMessage: String(error) });
   function next() {
     if (stopped || audio || paused) return;
-    const chunk = pending.shift();
+    if (sentence.error !== undefined) return fail(sentence.error);
+    const chunk = sentence.chunks.shift();
     if (!chunk) {
-      if (finished) stop({ type: 'end' });
+      if (sentence.finished) stop({ type: 'end' });
       return;
     }
     const player = new Audio(audioUrl(chunk.samples));
@@ -80,20 +93,9 @@ function playback(worker: Worker, id: number, rate: number, emit: (event: chrome
     timer = window.setInterval(tick, 20);
     void player.play().catch(fail);
   }
-  worker.onerror = (event) => {
-    worker.terminate();
-    engine = undefined;
-    fail(event.message || 'Kokoro failed to start.');
-  };
-  worker.onmessage = ({ data }: MessageEvent<Result & { id: number }>) => {
-    if (data.id !== id) return;
-    if ('error' in data) return fail(data.error);
-    if ('samples' in data) pending.push(data);
-    if ('end' in data) finished = true;
-    next();
-  };
   return {
     stop,
+    next,
     control(action: 'pause' | 'resume') {
       paused = action === 'pause';
       if (paused) audio?.pause();
@@ -103,18 +105,47 @@ function playback(worker: Worker, id: number, rate: number, emit: (event: chrome
   };
 }
 
-export function playAI(text: string, voice: string, rate: number, emit: (event: chrome.tts.TtsEvent) => void) {
+export function playAI(text: string, voice: string, rate: number, emit: (event: chrome.tts.TtsEvent) => void, ahead: string[] = []) {
   active?.stop({ type: 'interrupted' });
   engine ??= createWorker();
-  active = playback(engine, ++requestId, rate, emit);
   const worker = engine;
+  clearTimeout(expiry);
+  const texts = [text, ...ahead];
+  if (buffer.some((entry, i) => entry.voice !== voice || entry.text !== texts[i])) discard(worker);
+  const continuing = buffer.length > 0;
+  if (!continuing) requestId++;
   const id = requestId;
-  // Coalesce rapid voice and sentence changes before entering synchronous WASM inference.
-  const session = active;
-  window.setTimeout(() => {
-    if (active === session) worker.postMessage({ action: 'speak', text, voice, id });
-  }, 150);
-  return active;
+  const additions = texts.slice(buffer.length);
+  for (const text of additions) buffer.push({ text, voice, chunks: [], finished: false });
+  const session = playback(worker, buffer[0], rate, emit);
+  active = session;
+  worker.onerror = (event) => {
+    if (active) active.stop({ type: 'error', errorMessage: event.message || 'Kokoro failed to start.' });
+    else discard(worker);
+    worker.terminate();
+    engine = undefined;
+  };
+  // The worker serializes sentences with the same revision; a stop invalidates the whole queue.
+  worker.onmessage = ({ data }: MessageEvent<Result & { id: number }>) => {
+    if (data.id !== id) return;
+    const entry = buffer.find((item) => !item.finished);
+    if (!entry) return;
+    if ('samples' in data) entry.chunks.push(data);
+    else {
+      entry.finished = true;
+      if ('error' in data) entry.error = data.error;
+    }
+    if (entry === buffer[0]) active?.next();
+  };
+  function enqueue() {
+    if (active !== session) return;
+    for (const text of additions) worker.postMessage({ action: 'speak', text, voice, id });
+    session.next();
+  }
+  // Debounce manual changes, never a buffered sentence transition.
+  if (continuing) queueMicrotask(enqueue);
+  else window.setTimeout(enqueue, 150);
+  return session;
 }
 
 export function controlAI(action: 'pause' | 'resume') {
@@ -123,6 +154,7 @@ export function controlAI(action: 'pause' | 'resume') {
 
 export function unloadAI() {
   active?.stop();
+  if (engine && buffer.length) discard(engine);
   engine?.terminate();
   engine = undefined;
 }
@@ -139,13 +171,13 @@ export function listenForAudio() {
       connected = false;
       session?.stop();
     });
-    port.onMessage.addListener(({ action, text, voice, rate }: { action: string; text: string; voice: string; rate: number }) => {
+    port.onMessage.addListener(({ action, text, voice, rate, ahead }: { action: string; text: string; voice: string; rate: number; ahead?: string[] }) => {
       if (action === 'install') {
         void download((progress) => send({ progress })).then(
           () => send({ ready: true }),
           (error: unknown) => send({ error: String(error) }),
         );
-      } else if (action === 'speak') session = playAI(text, voice, rate, send);
+      } else if (action === 'speak') session = playAI(text, voice, rate, send, ahead);
       else if (action === 'pause' || action === 'resume') session?.control(action);
     });
   });
