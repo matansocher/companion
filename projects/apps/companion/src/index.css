@@ -122,14 +122,12 @@ header .primary {
   height: 40px;
   width: 40px;
 }
-.primary:enabled,
-.paragraph[data-active='true'] {
+.primary:enabled {
   background: var(--accent);
   color: var(--on-accent);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 25%, transparent);
 }
-button.primary:hover:enabled,
-button.paragraph:hover:enabled {
+button.primary:hover:enabled {
   background: color-mix(in srgb, var(--accent), var(--ink) 10%);
   color: var(--on-accent);
 }
@@ -410,16 +408,22 @@ output {
 }
 .paragraph {
   position: absolute;
-  background: var(--surface);
-  color: var(--accent);
-  box-shadow: 0 2px 9px #080f2238;
-  border: 1px solid #ffffff47;
-  min-width: 30px;
-  height: 30px;
+  width: 36px;
+  height: 36px;
+}
+button.paragraph:hover:enabled {
+  background: transparent;
 }
 .paragraph svg {
-  width: 14px;
-  height: 14px;
+  width: 22px;
+  height: 22px;
+  padding: 5px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.paragraph:hover svg {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent);
 }
 @media (max-width: 350px) {
   .player {
