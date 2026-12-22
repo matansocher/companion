@@ -1,8 +1,32 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { listenForAudio, playAI, unloadAI } from '../src/audio.ts';
-import { assets, base, completeInstall, wordTimes } from '../src/kokoro.ts';
+import { assets, base, completeInstall, trimPadding, wordTimes } from '../src/kokoro.ts';
 import { control, setAIRate, speak, splitText, warmAI, wordAt } from '../src/speech.ts';
+
+test('removes padding at a forced word split while keeping the spoken samples and cue offsets aligned', () => {
+  const samples = new Float32Array(24000);
+  samples.fill(0.25, 7200, 14400);
+  const cues = [
+    { time: 0.3, charIndex: 12, length: 5 },
+    { time: 0.5, charIndex: 18, length: 3 },
+  ];
+  const first = trimPadding({ samples, cues }, false, 'word');
+  const next = trimPadding({ samples, cues }, true, 'end');
+  const gap = first.samples.length - 14400 + next.samples.indexOf(0.25);
+  assert.ok(gap >= 0 && gap < 0.05 * 24000);
+  assert.deepEqual(first.samples.slice(0, 14400), samples.slice(0, 14400));
+  assert.deepEqual(next.samples.slice(480), samples.slice(7200));
+  assert.deepEqual(
+    next.cues.map(({ time, charIndex }) => [Math.round(time * 24000), charIndex]),
+    [
+      [480, 12],
+      [5280, 18],
+    ],
+  );
+  const clause = trimPadding({ samples, cues }, false, 'clause');
+  assert.ok(clause.samples.length > first.samples.length + 2000);
+});
 
 function mockAudio(t) {
   const requests = [];
