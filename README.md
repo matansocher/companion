@@ -8,7 +8,7 @@ Click the Companion toolbar icon on a regular web page to open or close the floa
 Drag its header to move it, minimize to keep listening, or close to stop and remove the controls.
 Click a word to start there, hover over a heading or paragraph and click its play button, or focus it with Tab and press Enter.
 Continuous reading prefers a single article or main region and skips common ads, bylines and recommendation blocks. Unusual page layouts can still include unrelated text.
-Scroll manually to suspend automatic following, then press **Follow** beside the speed
+Scroll manually to suspend automatic following, then press the **Follow** crosshair beside the speed
 slider to return to the spoken word. Press it again to turn following off.
 
 To hear only a passage, select it and choose **Read with Companion** from the context

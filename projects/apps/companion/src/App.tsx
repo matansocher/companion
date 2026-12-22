@@ -627,6 +627,7 @@ export default function App({ close, request, range }: Props) {
           <footer>
             <button
               className="follow"
+              aria-label="Follow"
               aria-pressed={following}
               disabled={!passage}
               title={following ? 'Stop following spoken words' : 'Return to the current word'}
@@ -635,7 +636,7 @@ export default function App({ close, request, range }: Props) {
                 setFollowing(!following);
               }}
             >
-              <Crosshair /> Follow
+              <Crosshair />
             </button>
             <label>
               <input
