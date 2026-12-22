@@ -1,8 +1,10 @@
-import { type Sentence, splitText, type Word } from './speech';
+import { type Sentence, splitText, type Word, wordAt } from './speech';
 
 const skip = 'nav,footer,script,style,noscript,textarea,input,select,button,[aria-hidden="true"],[role="navigation"],[role="textbox"],[role="button"],[role="menu"],[role="toolbar"],[inert]';
 const semantic = 'p,h1,h2,h3,h4,h5,h6,blockquote,li,dt,dd,figcaption,tr,[role="heading"],[role="paragraph"],[role="listitem"]';
 const blocks = `${semantic},div`;
+const noise =
+  'aside,[role="complementary"],[role="banner"],[role="contentinfo"],[itemprop="author"],[rel="author"],[data-ad-slot],[aria-label="advertisement" i],.ad,.ads,.advertisement,.byline,.author-bio,.related-posts,.recommended,.recommendations,.newsletter-signup,.social-share';
 
 export function readingBlocks() {
   return Array.from(document.querySelectorAll<HTMLElement>(blocks)).filter((element) => {
@@ -12,8 +14,19 @@ export function readingBlocks() {
       if (element.parentElement?.closest(semantic) || element.querySelector('div,button,input,select,textarea,[role="button"]')) return false;
       if (!element.textContent.trim() || element.closest('header,form,a')) return false;
     }
-    return !element.isContentEditable && !element.closest(skip) && element.checkVisibility({ visibilityProperty: true, opacityProperty: true }) && !!element.innerText.trim();
+    return !element.isContentEditable && !element.closest(`${skip},${noise}`) && element.checkVisibility({ visibilityProperty: true, opacityProperty: true }) && !!element.innerText.trim();
   });
+}
+
+// Prefer the article for continuous playback, but keep manual play controls outside it.
+export function articleBlocks(items: HTMLElement[]) {
+  for (const selector of ['article,[role="article"]', 'main,[role="main"]']) {
+    const roots = document.querySelectorAll(selector);
+    if (roots.length !== 1) continue;
+    const content = items.filter((item) => roots[0].contains(item));
+    if (content.some((item) => item.matches('p,div,[role="paragraph"]'))) return content;
+  }
+  return items;
 }
 
 export function selectionRange() {
@@ -63,10 +76,41 @@ export function capture(target: Range | HTMLElement) {
     mark.setEnd(last.node, last.start + end - last.index);
     return mark;
   }
-  return { lines, target, locate };
+  function point(node: Node, offset: number) {
+    const span = spans.find((item) => item.node === node);
+    if (!span) return;
+    const absolute = span.index + offset - span.start;
+    const index = lines.findIndex((line) => absolute >= line.offset && absolute <= line.offset + line.text.length);
+    if (index < 0) return;
+    const line = lines[index];
+    const cursor = absolute - line.offset;
+    const word = wordAt(line.text, cursor) ?? wordAt(line.text, cursor - 1);
+    if (word) return { index, start: word.start };
+  }
+  return { lines, target, locate, point };
 }
 
 export type Passage = NonNullable<ReturnType<typeof capture>>;
+
+export function clickedWord(event: MouseEvent, items: HTMLElement[]) {
+  const target = event.target;
+  if (!(target instanceof HTMLElement) || event.defaultPrevented || event.detail !== 1 || event.button || event.altKey || event.metaKey || event.ctrlKey || event.shiftKey) return;
+  if (target.isContentEditable || target.closest(`${skip},a,label,summary,[role="link"],[onclick]`) || !window.getSelection()?.isCollapsed) return;
+  const item = items.find((block) => block.contains(target));
+  if (!item) return;
+  const caret = document.caretPositionFromPoint(event.clientX, event.clientY);
+  if (!caret || !(caret.offsetNode instanceof Text)) return;
+  const passage = capture(item);
+  const point = passage?.point(caret.offsetNode, caret.offset);
+  if (!passage || !point) return;
+  const line = passage.lines[point.index];
+  const word = wordAt(line.text, point.start);
+  if (!word) return;
+  const range = passage.locate(line.offset + word.start, line.offset + word.end);
+  if (range && Array.from(range.getClientRects()).some((r) => event.clientX >= r.left && event.clientX <= r.right && event.clientY >= r.top && event.clientY <= r.bottom)) {
+    return { passage, ...point };
+  }
+}
 
 export function highlights(player: HTMLElement) {
   const style = new CSSStyleSheet();
@@ -77,19 +121,24 @@ export function highlights(player: HTMLElement) {
   CSS.highlights.set('companion-line', sentence);
   CSS.highlights.set('companion-word', word);
   let current: Range | undefined;
+  let lastScroll = -Infinity;
   function clear() {
     sentence.clear();
     word.clear();
     current = undefined;
+    lastScroll = -Infinity;
   }
   function follow() {
     if (!current) return;
     const rect = current.getBoundingClientRect();
     const bubble = player.getBoundingClientRect();
-    if (rect.top < 55 || rect.bottom > innerHeight - 65) {
-      current.startContainer.parentElement?.scrollIntoView({ block: 'center', behavior: 'instant' });
-      const top = current.getBoundingClientRect().top;
-      if (top < 55 || top > innerHeight - 65) window.scrollBy({ top: top - innerHeight / 3, behavior: 'instant' });
+    const behavior = matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth';
+    if (rect.top < innerHeight * 0.25 || rect.bottom > innerHeight * 0.7) {
+      if (performance.now() - lastScroll < 400) return;
+      lastScroll = performance.now();
+      const parent = current.startContainer.parentElement;
+      if (parent && parent.getBoundingClientRect().height < innerHeight / 2) parent.scrollIntoView({ block: 'center', behavior });
+      else window.scrollBy({ top: rect.top - innerHeight * 0.45, behavior });
     }
     const wordRect = current.getBoundingClientRect();
     if (wordRect.left < bubble.right && wordRect.right > bubble.left && wordRect.bottom > bubble.top && wordRect.top < bubble.bottom) {

@@ -1,16 +1,18 @@
-import { AudioLines, Check, ChevronDown, ChevronUp, Crosshair, GripVertical, Pause, Play, RotateCcw, Settings, Square, X } from 'lucide-react';
-import { useEffect, useEffectEvent, useRef, useState } from 'react';
+import { AudioLines, Check, ChevronDown, ChevronUp, Crosshair, GripVertical, History, Pause, Play, RotateCcw, Settings, Square, X } from 'lucide-react';
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import daniel from './daniel.svg';
+import { type Bookmark, forget, pageUrl, readHistory, remember } from './history';
 import karen from './karen.svg';
-import { capture, highlights, type Passage, readingBlocks, selectionRange } from './page';
+import { aiVoices } from './kokoro';
+import { articleBlocks, capture, clickedWord, highlights, type Passage, readingBlocks, selectionRange } from './page';
 import ParagraphButtons from './ParagraphButtons';
-import { control, extension, localVoices, speak, wordAt } from './speech';
+import { control, extension, hasAI, installAI, localVoices, removeAI, setAIRate, speak, warmAI, wordAt } from './speech';
 import { type Colors, defaults, foreground, readColors, themeStyle } from './theme';
 
 const speedRange = { min: 0.5, max: 3, step: 0.05 };
 const sample = 'By the time the train reached the coast, the fog had lifted. Beyond the glass, the sea was a sheet of silver.';
 type Props = { close: () => void; request: number; range?: Range };
-type Reading = { passage?: Passage; index: number };
+type Reading = { passage?: Passage; index: number; start?: number; preview?: string };
 
 function clamp(element: HTMLElement, x: number, y: number) {
   element.style.left = `${Math.max(8, Math.min(x, innerWidth - element.offsetWidth - 8))}px`;
@@ -19,16 +21,34 @@ function clamp(element: HTMLElement, x: number, y: number) {
 
 export default function App({ close, request, range }: Props) {
   const [items, setItems] = useState(readingBlocks);
+  const article = useMemo(() => articleBlocks(items), [items]);
   const [selection, setSelection] = useState(range);
   const [voices, setVoices] = useState<string[]>();
+  const [download, setDownload] = useState<number>();
+  const [removing, setRemoving] = useState(false);
+  const [voiceError, setVoiceError] = useState('');
   const [voice, setVoice] = useState('');
   const [colors, setColors] = useState(defaults);
   const settings = useRef<HTMLDialogElement>(null);
+  const historyDialog = useRef<HTMLDialogElement>(null);
+  const [history, setHistory] = useState<Bookmark[]>();
+  const [bookmark, setBookmark] = useState<Bookmark>();
+  const pending = useRef<Bookmark | undefined>(undefined);
+  const [focusMode, setFocusMode] = useState(false);
+  const shade = useRef<HTMLDivElement>(null);
+  const [selectionBlock, setSelectionBlock] = useState<HTMLElement>();
+  const [minimize, setMinimize] = useState(true);
+  const [idle, setIdle] = useState(false);
+  const [engaged, setEngaged] = useState(false);
+  const hoverTimer = useRef<number | undefined>(undefined);
+  const trail = useRef<{ time: number; reading: Reading }[]>([]);
+  const pausedAt = useRef(0);
+  const pendingMacRate = useRef(false);
   const [rate, setRate] = useState(1);
   const [draftRate, setDraftRate] = useState<number>();
   const [reading, setReading] = useState<Reading>();
   const [paused, setPaused] = useState(false);
-  const [collapsed, setCollapsed] = useState(false);
+  const [manualCollapse, setCollapsed] = useState(false);
   const [following, setFollowing] = useState(true);
   const [error, setError] = useState('');
   const panel = useRef<HTMLDivElement>(null);
@@ -37,9 +57,60 @@ export default function App({ close, request, range }: Props) {
   const drag = useRef<{ x: number; y: number } | null>(null);
   const passage = reading?.passage;
   const active = passage?.target instanceof HTMLElement ? passage.target : undefined;
-  const position = active ? items.indexOf(active) : -1;
+  const flow = active && !article.includes(active) ? items : article;
+  const position = active ? flow.indexOf(active) : -1;
   const line = reading && passage?.lines[reading.index];
   const playing = !!reading && !paused;
+  const collapsed = manualCollapse || (idle && minimize && playing && !!passage && !engaged);
+  const speaker = reading?.preview ?? voice;
+  const rateForSpeech = useEffectEvent(() => rate);
+
+  function flushBookmark() {
+    const entry = pending.current;
+    if (!entry) return;
+    pending.current = undefined;
+    setBookmark(entry);
+    void remember(entry).catch((reason: unknown) => setError(String(reason)));
+  }
+
+  useEffect(() => {
+    const timer = window.setInterval(flushBookmark, 2000);
+    return () => {
+      clearInterval(timer);
+      clearTimeout(hoverTimer.current);
+      flushBookmark();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!playing || engaged || !minimize) return;
+    const timer = window.setTimeout(() => setIdle(true), 4500);
+    return () => clearTimeout(timer);
+  }, [playing, engaged, minimize]);
+
+  useEffect(() => {
+    const mask = shade.current;
+    if (!focusMode || !passage || !mask) return;
+    const block = active ?? selectionBlock ?? passage.target;
+    function fit() {
+      const rect = block.getBoundingClientRect();
+      Object.assign(mask!.style, { left: `${rect.left - 8}px`, top: `${rect.top - 5}px`, width: `${rect.width + 16}px`, height: `${rect.height + 10}px` });
+    }
+    fit();
+    const resize = new ResizeObserver(fit);
+    resize.observe(active ?? selectionBlock ?? document.body);
+    window.addEventListener('scroll', fit, true);
+    window.addEventListener('resize', fit);
+    return () => {
+      resize.disconnect();
+      window.removeEventListener('scroll', fit, true);
+      window.removeEventListener('resize', fit);
+    };
+  }, [focusMode, passage, active, selectionBlock]);
+
+  useEffect(() => {
+    if (history && settings.current?.open) historyDialog.current?.showModal();
+  }, [history]);
 
   function save(key: string, value: string | number) {
     if (extension) {
@@ -50,11 +121,27 @@ export default function App({ close, request, range }: Props) {
   }
 
   function stop(message = '') {
+    flushBookmark();
+    pendingMacRate.current = false;
+    setSelectionBlock(undefined);
+    trail.current = [];
+    setIdle(false);
     setReading(undefined);
     setPaused(false);
     setFollowing(true);
     setError(message);
     marks.current?.clear();
+  }
+
+  function resume(entry: Bookmark) {
+    const target = article[entry.block];
+    const next = target && capture(target);
+    if (!next || next.lines[entry.index]?.text.length !== entry.length || entry.start >= entry.length) {
+      setBookmark(undefined);
+      return stop('This page changed. Choose a paragraph to restart.');
+    }
+    stop();
+    setReading({ passage: next, index: entry.index, start: entry.start });
   }
 
   function start(target: HTMLElement | Range) {
@@ -67,10 +154,21 @@ export default function App({ close, request, range }: Props) {
 
   function toggle() {
     if (reading) {
+      if (paused) {
+        const elapsed = performance.now() - pausedAt.current;
+        for (const point of trail.current) point.time += elapsed;
+        if (pendingMacRate.current) return continueMac();
+      } else {
+        pausedAt.current = performance.now();
+        flushBookmark();
+      }
+      setIdle(false);
       control(paused ? 'resume' : 'pause');
       setPaused(!paused);
+    } else if (!selection && bookmark && bookmark.percent < 100 && bookmark.url === pageUrl()) {
+      resume(bookmark);
     } else if (selection || items.length) {
-      start(selection ?? items.find((item) => item.getBoundingClientRect().bottom > 0) ?? items[0]);
+      start(selection ?? article.find((item) => item.getBoundingClientRect().bottom > 0) ?? article[0]);
     }
   }
 
@@ -87,13 +185,16 @@ export default function App({ close, request, range }: Props) {
     let mounted = true;
     async function load() {
       try {
-        const installed = await localVoices();
-        const preferences: Record<string, unknown> = extension ? await chrome.storage.local.get(['voice', 'speed', 'background', 'accent']) : localStorage;
+        const [installed, ready] = await Promise.all([localVoices(), hasAI()]);
+        const preferences: Record<string, unknown> = extension ? await chrome.storage.local.get(['voice', 'speed', 'background', 'accent', 'focusMode', 'minimize']) : localStorage;
         if (!mounted) return;
         const available = ['Karen', 'Daniel'].filter((name) => installed.includes(name));
+        if (ready) available.push(...aiVoices);
         setVoices(available);
         setVoice(available.find((name) => name === preferences.voice) ?? available[0] ?? '');
         setColors(readColors(preferences.background, preferences.accent));
+        setFocusMode(preferences.focusMode === 'on');
+        setMinimize(preferences.minimize !== 'off');
         const speed = Number(preferences.speed);
         if (speed >= speedRange.min && speed <= speedRange.max) setRate(Number((Math.round(speed / speedRange.step) * speedRange.step).toFixed(2)));
       } catch (reason) {
@@ -102,6 +203,13 @@ export default function App({ close, request, range }: Props) {
     }
     const refreshVoices = () => void load();
     refreshVoices();
+    void readHistory()
+      .then((entries) => {
+        if (!mounted) return;
+        setBookmark(entries.find((entry) => entry.url === pageUrl()));
+        if (entries.length > 30) return forget(entries.slice(30));
+      })
+      .catch((reason: unknown) => setError(String(reason)));
     if (!extension) speechSynthesis.addEventListener('voiceschanged', refreshVoices);
     return () => {
       mounted = false;
@@ -109,11 +217,42 @@ export default function App({ close, request, range }: Props) {
     };
   }, []);
 
+  useEffect(() => {
+    if (aiVoices.includes(voice)) void warmAI().catch((reason: unknown) => setVoiceError(String(reason)));
+  }, [voice]);
+
   const checkSource = useEffectEvent(() => {
     if (line && !passage?.locate(line.offset, line.offset + line.text.length)) stop('The page changed. Choose a paragraph to restart.');
   });
   const detach = useEffectEvent(() => {
     if (passage) setFollowing(false);
+  });
+  const findWord = useEffectEvent((event: MouseEvent) => (voice && !settings.current?.open ? clickedWord(event, items) : undefined));
+  const jump = useEffectEvent((next: Reading) => {
+    if (!window.getSelection()?.isCollapsed) return;
+    stop();
+    setReading(next);
+  });
+  const shortcut = useEffectEvent((event: KeyboardEvent) => {
+    const target = event.target;
+    if (!voice || event.defaultPrevented || !event.altKey || !event.shiftKey || event.ctrlKey || event.metaKey || settings.current?.open) return;
+    if (target instanceof HTMLElement && (target.isContentEditable || target.closest('input,textarea,select,[role="textbox"]'))) return;
+    if (event.code === 'KeyP') {
+      if (!event.repeat) toggle();
+    } else if (event.code === 'ArrowLeft' && trail.current.length) {
+      const cutoff = (paused ? pausedAt.current : performance.now()) - 5000;
+      const points = trail.current;
+      while (points.length > 1 && points[points.length - 1].time > cutoff) points.pop();
+      const point = points[points.length - 1];
+      const delta = performance.now() - point.time;
+      for (const item of points) item.time += delta;
+      setReading(point.reading);
+      setPaused(false);
+      setFollowing(true);
+    } else if (event.code === 'ArrowUp' || event.code === 'ArrowDown') {
+      changeRate(Math.min(3, Math.max(0.5, Number((rate + (event.code === 'ArrowUp' ? 0.05 : -0.05)).toFixed(2)))));
+    } else return;
+    event.preventDefault();
   });
   useEffect(() => {
     const element = panel.current!;
@@ -140,11 +279,23 @@ export default function App({ close, request, range }: Props) {
       attributeFilter: ['hidden', 'aria-hidden', 'class', 'style', 'open', 'role', 'inert', 'contenteditable'],
     });
     document.addEventListener('selectionchange', () => setSelection(selectionRange()), { signal });
+    let clickTimer: number | undefined;
+    document.addEventListener(
+      'click',
+      (event) => {
+        clearTimeout(clickTimer);
+        // Give double-click word selection priority over a playback jump.
+        const next = findWord(event);
+        if (next) clickTimer = window.setTimeout(() => jump(next), 220);
+      },
+      { signal },
+    );
+    window.addEventListener('keydown', (event) => shortcut(event), { signal, capture: true });
     for (const type of ['wheel', 'touchmove']) window.addEventListener(type, () => detach(), { signal, passive: true });
     window.addEventListener(
       'keydown',
       (event) => {
-        if (['PageUp', 'PageDown', 'ArrowUp', 'ArrowDown', 'Home', 'End', ' '].includes(event.key)) detach();
+        if (!event.defaultPrevented && ['PageUp', 'PageDown', 'ArrowUp', 'ArrowDown', 'Home', 'End', ' '].includes(event.key)) detach();
       },
       { signal },
     );
@@ -157,6 +308,7 @@ export default function App({ close, request, range }: Props) {
     window.addEventListener('resize', fit, { signal });
     return () => {
       events.abort();
+      clearTimeout(clickTimer);
       clearTimeout(timer);
       resize.disconnect();
       observer.disconnect();
@@ -171,68 +323,144 @@ export default function App({ close, request, range }: Props) {
   const advance = useEffectEvent(() => {
     if (reading && passage && reading.index + 1 < passage.lines.length) {
       setReading({ passage, index: reading.index + 1 });
-    } else if (active && position >= 0 && items[position + 1]) {
-      const next = capture(items[position + 1]);
+    } else if (active && position >= 0 && flow[position + 1]) {
+      const next = capture(flow[position + 1]);
       if (!next) return stop('This paragraph is no longer available.');
       setReading({ passage: next, index: 0 });
-    } else stop();
+    } else {
+      if (position === article.length - 1 && flow === article && active) {
+        const entry = pending.current ?? bookmark;
+        if (entry && entry.url === pageUrl()) pending.current = { ...entry, percent: 100 };
+      }
+      stop();
+    }
   });
-  const followWord = useEffectEvent(() => {
+  const followWord = useEffectEvent((start: number, end: number) => {
     if (following) marks.current?.follow();
+    if (!reading || !passage || !line) return;
+    if (!active) {
+      const node = passage.locate(line.offset + start, line.offset + end)?.startContainer;
+      if (node && !selectionBlock?.contains(node)) setSelectionBlock(items.find((item) => item.contains(node)));
+    }
+    const points = trail.current;
+    points.push({ time: performance.now(), reading: { passage, index: reading.index, start } });
+    if (points.length > 300) points.shift();
+    const url = pageUrl();
+    if (!url || flow !== article || position < 0) return;
+    const fraction = (reading.index + end / line.text.length) / passage.lines.length;
+    const percent = Math.min(99, Math.round(((position + fraction) / article.length) * 100));
+    pending.current = { url, title: document.title.slice(0, 160) || location.hostname, block: position, index: reading.index, start, length: line.text.length, percent, updated: Date.now() };
   });
+  function lookAhead(speed: number) {
+    if (!reading || !passage || !aiVoices.includes(voice)) return [];
+    const count = Math.max(2, Math.min(4, Math.ceil(speed + 0.5)));
+    const lines = passage.lines.slice(reading.index + 1, reading.index + 1 + count);
+    // A selection ends at its own boundary, even if more blocks follow it.
+    for (let i = position + 1; position >= 0 && lines.length < count && i < flow.length; i++) {
+      const next = capture(flow[i]);
+      if (!next) break;
+      lines.push(...next.lines.slice(0, count - lines.length));
+    }
+    const ahead: string[] = [];
+    for (const { text } of lines) {
+      // Avoid buffering minutes of audio for unpunctuated text.
+      if (text.length > 1000) break;
+      ahead.push(text);
+    }
+    return ahead;
+  }
+  const upcoming = useEffectEvent(lookAhead);
+  const pauseAfter = useEffectEvent(() => {
+    if (!reading || !passage) return 0;
+    if (reading.index + 1 < passage.lines.length) return 60;
+    if (!active || !flow[position + 1]) return 0;
+    return active.matches('h1,h2,h3,h4,h5,h6,[role="heading"]') ? 360 : 180;
+  });
+  const checkVoiceFiles = useEffectEvent(async () => {
+    try {
+      if (!(await hasAI())) {
+        const remaining = voices?.filter((name) => !aiVoices.includes(name)) ?? [];
+        setVoices(remaining);
+        setVoice((current) => (aiVoices.includes(current) ? (remaining[0] ?? '') : current));
+      }
+    } catch (reason) {
+      setError(String(reason));
+    }
+  });
+  const playbackError = useEffectEvent((message: string) => stop(message));
   useEffect(() => {
-    if (!reading || !voice) return;
+    if (!reading || !speaker) return;
     let live = true;
     let heard = false;
-    const text = line?.text ?? sample;
-    if (progress.current) progress.current.value = reading.index / (passage?.lines.length ?? 1);
+    const offset = reading.start ?? 0;
+    const text = line?.text.slice(offset) ?? (aiVoices.includes(speaker) ? 'The sea was a sheet of silver.' : sample);
+    if (progress.current) {
+      if (aiVoices.includes(speaker)) progress.current.removeAttribute('value');
+      else progress.current.value = reading.index / (passage?.lines.length ?? 1);
+    }
     marks.current?.clear();
-    const cancel = speak(text, voice, rate, (event) => {
+    const onEvent = (event: chrome.tts.TtsEvent) => {
       if (!live) return;
       if (event.type === 'word' && event.charIndex !== undefined) {
-        const cue = wordAt(text, event.charIndex, event.length);
+        const cue = aiVoices.includes(speaker) && event.length ? { start: event.charIndex, end: event.charIndex + event.length } : wordAt(text, event.charIndex, event.length);
         if (!cue) return;
         heard = true;
-        if (progress.current) progress.current.value = (reading.index + cue.end / text.length) / (passage?.lines.length ?? 1);
+        cue.start += offset;
+        cue.end += offset;
+        if (progress.current) progress.current.value = (reading.index + cue.end / (line?.text.length ?? text.length)) / (passage?.lines.length ?? 1);
         if (passage && line) {
-          if (!marks.current?.paint(passage, line, cue)) return stop('The page changed. Select the text again.');
-          followWord();
+          if (!marks.current?.paint(passage, line, cue)) return playbackError('The page changed. Select the text again.');
+          followWord(cue.start, cue.end);
         }
       } else if (event.type === 'end') {
         live = false;
-        if (!heard && /[a-z]/i.test(text)) stop('No word timing. Try the other voice.');
+        if (!heard && /[a-z]/i.test(text)) playbackError('No word timing. Try the other voice.');
         else advance();
       } else if (['error', 'cancelled', 'interrupted'].includes(event.type)) {
         live = false;
-        stop(event.errorMessage || 'Playback interrupted. Press play to restart.');
+        if (event.type === 'error' && aiVoices.includes(speaker)) void checkVoiceFiles();
+        playbackError(event.errorMessage || 'Playback interrupted. Press play to restart.');
       }
-    });
+    };
+    const speed = rateForSpeech();
+    const cancel = speak(text, speaker, speed, onEvent, upcoming(speed), pauseAfter());
     return () => {
       if (!live) return;
       live = false;
       cancel?.();
     };
-  }, [reading, line, passage, voice, rate]);
+  }, [reading, line, passage, speaker]);
 
   function restart() {
+    pendingMacRate.current = false;
     setPaused(false);
-    if (reading) setReading({ ...reading });
+    if (reading) setReading({ ...reading, start: 0 });
   }
   function choose(name: string) {
+    clearTimeout(hoverTimer.current);
     setVoice(name);
     save('voice', name);
     if (passage) restart();
-    else {
+    else if (reading?.preview !== name) {
       stop();
       setReading({ index: 0 });
     }
+  }
+  function continueMac() {
+    pendingMacRate.current = false;
+    if (!reading) return;
+    const last = trail.current.at(-1)?.reading;
+    setReading(last?.passage === passage && last?.index === reading.index ? { ...last } : { ...reading });
+    setPaused(false);
   }
   function changeRate(speed: number) {
     setDraftRate(undefined);
     if (speed === rate) return;
     setRate(speed);
     save('speed', speed);
-    restart();
+    if (aiVoices.includes(speaker)) setAIRate(speed, lookAhead(speed));
+    else if (paused) pendingMacRate.current = true;
+    else continueMac();
   }
   function changeColors(next: Colors) {
     setColors(next);
@@ -240,20 +468,99 @@ export default function App({ close, request, range }: Props) {
       if (colors[key] !== next[key]) save(key, next[key]);
     }
   }
-  const idleAction = selection ? 'Read selection' : 'Read from here';
+  async function addVoices() {
+    setVoiceError('');
+    setDownload(0);
+    try {
+      await installAI(setDownload);
+      setError('');
+      setVoices((current) => [...new Set([...(current ?? []), ...aiVoices])]);
+      if (!voice) setVoice(aiVoices[0]);
+    } catch (reason) {
+      setVoiceError(reason instanceof Error ? reason.message : String(reason));
+    } finally {
+      setDownload(undefined);
+    }
+  }
+  async function removeVoices() {
+    setVoiceError('');
+    setRemoving(true);
+    if (aiVoices.includes(voice)) stop();
+    try {
+      await removeAI();
+      const remaining = voices?.filter((name) => !aiVoices.includes(name)) ?? [];
+      setVoices(remaining);
+      if (aiVoices.includes(voice)) {
+        const fallback = remaining[0] ?? '';
+        setVoice(fallback);
+        save('voice', fallback);
+      }
+    } catch (reason) {
+      setVoiceError(`Could not remove voices. ${String(reason)}`);
+    } finally {
+      setRemoving(false);
+    }
+  }
+  function preview(name: string) {
+    clearTimeout(hoverTimer.current);
+    if (passage || removing || reading?.preview === name) return;
+    hoverTimer.current = window.setTimeout(() => {
+      stop();
+      setReading({ index: 0, preview: name });
+    }, 450);
+  }
+  function cancelPreview() {
+    clearTimeout(hoverTimer.current);
+    if (reading?.preview) stop();
+  }
+  async function showHistory() {
+    try {
+      flushBookmark();
+      const entries = await readHistory();
+      setHistory(entries);
+      setBookmark(entries.find((entry) => entry.url === pageUrl()));
+    } catch (reason) {
+      setVoiceError(String(reason));
+    }
+  }
+  async function clearHistory() {
+    try {
+      await forget(history ?? []);
+      pending.current = undefined;
+      setHistory([]);
+      setBookmark(undefined);
+    } catch (reason) {
+      historyDialog.current?.close();
+      setVoiceError(String(reason));
+    }
+  }
+  const canResume = bookmark && bookmark.percent < 100 && bookmark.url === pageUrl();
+  const pageAction = canResume ? 'Resume reading' : 'Read from here';
+  const idleAction = selection ? 'Read selection' : pageAction;
   const playbackAction = paused ? 'Resume' : 'Pause';
   const action = reading ? playbackAction : idleAction;
   const speed = draftRate ?? rate;
   const emptyMessage = !reading && !selection && !items.length ? 'Select text to start reading.' : '';
-  const message = error || (voices?.length === 0 ? 'Install Karen or Daniel in macOS Accessibility settings.' : emptyMessage);
+  const message = error || (voices?.length === 0 ? 'Open Settings to download AI voices or install Karen or Daniel on your Mac.' : emptyMessage);
   return (
     <div style={themeStyle(colors)}>
+      {focusMode && passage && <div aria-hidden="true" className="shade" ref={shade} />}
       {voice && <ParagraphButtons items={items} active={active} playing={playing} onPlay={(item) => (item === active ? toggle() : start(item))} />}
       <div
         className="player"
         role="region"
         aria-label="Companion reader"
         ref={panel}
+        onPointerEnter={() => {
+          setIdle(false);
+          setEngaged(true);
+        }}
+        onPointerLeave={() => setEngaged(false)}
+        onFocus={() => {
+          setIdle(false);
+          setEngaged(true);
+        }}
+        onBlur={() => setEngaged(false)}
         onMouseDown={(event) => {
           if (event.target instanceof Element && event.target.closest('button')) event.preventDefault();
         }}
@@ -301,6 +608,11 @@ export default function App({ close, request, range }: Props) {
         </header>
         <div hidden={collapsed}>
           {reading && <progress ref={progress} aria-label="Passage progress" max={1} />}
+          {reading && !paused && aiVoices.includes(speaker) && (
+            <div className="preparing" role="status">
+              Preparing speech…
+            </div>
+          )}
           <div className="transport">
             <button aria-label="Replay sentence" title="Replay sentence" disabled={!reading} onClick={restart}>
               <RotateCcw />
@@ -315,6 +627,7 @@ export default function App({ close, request, range }: Props) {
           <footer>
             <button
               className="follow"
+              aria-label="Follow"
               aria-pressed={following}
               disabled={!passage}
               title={following ? 'Stop following spoken words' : 'Return to the current word'}
@@ -323,7 +636,7 @@ export default function App({ close, request, range }: Props) {
                 setFollowing(!following);
               }}
             >
-              <Crosshair /> Follow
+              <Crosshair />
             </button>
             <label>
               <input
@@ -332,7 +645,9 @@ export default function App({ close, request, range }: Props) {
                 aria-valuetext={`${speed}×`}
                 {...speedRange}
                 value={speed}
-                onPointerDown={() => setDraftRate(rate)}
+                onPointerDown={() => {
+                  if (!aiVoices.includes(speaker)) setDraftRate(rate);
+                }}
                 onChange={(event) => (draftRate === undefined ? changeRate : setDraftRate)(event.target.valueAsNumber)}
                 onPointerUp={(event) => changeRate(event.currentTarget.valueAsNumber)}
                 onPointerCancel={() => setDraftRate(undefined)}
@@ -343,23 +658,96 @@ export default function App({ close, request, range }: Props) {
         </div>
         {message && <div role="alert">{message}</div>}
       </div>
-      <dialog ref={settings} aria-labelledby="settings-title" onKeyDown={(event) => event.stopPropagation()}>
+      <dialog ref={settings} aria-labelledby="settings-title" onClose={cancelPreview} onKeyDown={(event) => event.stopPropagation()}>
         <div className="settings-title">
           <strong id="settings-title">Settings</strong>
           <button title="Close settings" aria-label="Close settings" onClick={() => settings.current?.close()}>
             <X />
           </button>
         </div>
-        <div className="voices" role="group" aria-label="English voices">
-          {voices?.map((name) => (
-            <button key={name} aria-label={name} aria-pressed={name === voice} onClick={() => choose(name)}>
-              <img src={name === 'Karen' ? karen : daniel} alt="" draggable={false} />
-              {name === voice && <Check size={12} />}
+        {!voices && 'Loading voices…'}
+        {['Mac voices', 'Kokoro AI'].map((group) => {
+          const names = voices?.filter((name) => aiVoices.includes(name) === (group === 'Kokoro AI'));
+          if (!names?.length) return null;
+          return (
+            <div key={group} className="voices" role="group" aria-label={group}>
+              <span>{group}</span>
+              {names.map((name) => (
+                <button
+                  key={name}
+                  title={name}
+                  aria-label={name}
+                  aria-pressed={name === voice}
+                  disabled={removing}
+                  onPointerEnter={(event) => {
+                    if (event.pointerType === 'mouse') preview(name);
+                  }}
+                  onPointerLeave={cancelPreview}
+                  onClick={() => choose(name)}
+                >
+                  <img src={name === 'Karen' || name === 'Heart' ? karen : daniel} alt="" draggable={false} />
+                  {name === voice && <Check size={12} />}
+                </button>
+              ))}
+            </div>
+          );
+        })}
+        {voices?.includes(aiVoices[0]) && (
+          <div className="ai-storage">
+            <span>~94 MB</span>
+            <button disabled={removing} onClick={() => void removeVoices()}>
+              {removing ? 'Removing…' : 'Remove AI voices'}
             </button>
-          ))}
-          {!voices && 'Loading voices…'}
-          {voices?.length === 0 && 'Install Karen or Daniel in macOS Accessibility settings.'}
-        </div>
+          </div>
+        )}
+        {voices && !voices.includes(aiVoices[0]) && (
+          <div className="ai-install">
+            <strong>Kokoro AI</strong>
+            <span>Two English voices. Works offline.</span>
+            <button disabled={download !== undefined} aria-live="polite" onClick={() => void addVoices()}>
+              {download === undefined ? 'Download voices · 94 MB' : `Downloading… ${download}%`}
+            </button>
+          </div>
+        )}
+        {voiceError && <div role="alert">{voiceError}</div>}
+        <label>
+          Focus mode
+          <input
+            type="checkbox"
+            checked={focusMode}
+            onChange={({ target }) => {
+              setFocusMode(target.checked);
+              save('focusMode', target.checked ? 'on' : 'off');
+            }}
+          />
+        </label>
+        <label>
+          Auto-minimize
+          <input
+            type="checkbox"
+            checked={minimize}
+            onChange={({ target }) => {
+              setMinimize(target.checked);
+              save('minimize', target.checked ? 'on' : 'off');
+            }}
+          />
+        </label>
+        <button className="history-open" aria-haspopup="dialog" onClick={() => void showHistory()}>
+          <History />
+          Reading history
+        </button>
+        <details>
+          <summary>Keyboard shortcuts</summary>
+          <div>
+            Play or pause <kbd>⌥ ⇧ P</kbd>
+          </div>
+          <div>
+            Back 5 seconds <kbd>⌥ ⇧ ←</kbd>
+          </div>
+          <div>
+            Speed <kbd>⌥ ⇧ ↑ / ↓</kbd>
+          </div>
+        </details>
         {(['background', 'accent'] as const).map((key) => (
           <label key={key}>
             {key === 'background' ? 'Background' : 'Accent'}
@@ -369,6 +757,52 @@ export default function App({ close, request, range }: Props) {
         <button className="reset" onClick={() => changeColors(defaults)}>
           Reset colors
         </button>
+      </dialog>
+      <dialog className="history" ref={historyDialog} aria-labelledby="history-title" onClose={() => setHistory(undefined)} onKeyDown={(event) => event.stopPropagation()}>
+        <div className="settings-title">
+          <strong id="history-title">Reading history</strong>
+          <button aria-label="Close history" onClick={() => historyDialog.current?.close()}>
+            <X />
+          </button>
+        </div>
+        {!history?.length && <p>{pageUrl() ? 'Pages you listen to will appear here. Selected text stays private.' : 'History is off for this page.'}</p>}
+        {history?.map((entry) => {
+          const label = (
+            <>
+              <span>
+                {entry.title}
+                <small>{new URL(entry.url).hostname}</small>
+              </span>
+              <b>{entry.percent}%</b>
+            </>
+          );
+          if (entry.url !== pageUrl())
+            return (
+              <a key={entry.url} className="entry" href={entry.url} target="_blank" rel="noreferrer">
+                {label}
+              </a>
+            );
+          return (
+            <button
+              key={entry.url}
+              className="entry"
+              disabled={!voice}
+              onClick={() => {
+                historyDialog.current?.close();
+                settings.current?.close();
+                if (entry.percent === 100) start(article[0]);
+                else resume(entry);
+              }}
+            >
+              {label}
+            </button>
+          );
+        })}
+        {!!history?.length && (
+          <button className="reset" onClick={() => void clearHistory()}>
+            Clear history
+          </button>
+        )}
       </dialog>
     </div>
   );

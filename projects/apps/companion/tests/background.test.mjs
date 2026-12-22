@@ -17,6 +17,81 @@ await import('../public/background.js');
 
 const karen = { voiceName: 'Karen', remote: false, eventTypes: ['word', 'end'] };
 
+test('warmup leaves the AI owner connected and only that owner can update the live rate', async (t) => {
+  const audio = [];
+  function port(name) {
+    return {
+      name,
+      sender: { tab: {} },
+      onMessage: event(),
+      onDisconnect: event(),
+      messages: [],
+      disconnect() {
+        this.closed = true;
+      },
+      postMessage(message) {
+        this.messages.push(message);
+      },
+    };
+  }
+  runtime.connect = ({ name }) => {
+    const connection = port(name);
+    audio.push(connection);
+    return connection;
+  };
+  chrome.offscreen = { hasDocument: async () => true };
+  t.after(() => {
+    delete chrome.offscreen;
+    delete runtime.connect;
+  });
+  const reader = port('companion-speech');
+  runtime.onConnect.emit(reader);
+  const request = { action: 'speak', voice: 'Heart', text: 'One', rate: 1, ahead: [], pauseMs: 250 };
+  reader.onMessage.emit(request);
+  const rate = { action: 'rate', rate: 2, ahead: ['Two', 'Three'] };
+  reader.onMessage.emit(rate);
+  await new Promise(setImmediate);
+  assert.deepEqual(audio[0].messages, [{ ...request, rate: 2, ahead: rate.ahead }]);
+  const warm = port('kokoro-warm');
+  runtime.onConnect.emit(warm);
+  await new Promise(setImmediate);
+  assert.deepEqual(audio[1].messages, [{ action: 'warm' }]);
+  audio[1].onMessage.emit({ ready: true });
+  assert.deepEqual(warm.messages, [{ ready: true }]);
+  assert.ok(!reader.closed && !audio[0].closed);
+  const other = port('companion-speech');
+  runtime.onConnect.emit(other);
+  other.onMessage.emit(rate);
+  reader.onMessage.emit({ action: 'rate', rate: 1, ahead: [] });
+  assert.deepEqual(audio[0].messages.slice(1), [{ action: 'rate', rate: 1, ahead: [] }]);
+  audio[0].onMessage.emit({ type: 'end' });
+  assert.deepEqual(reader.messages, [{ type: 'end' }]);
+});
+
+test('removing AI voices releases the offscreen model and deletes only the Kokoro cache', async (t) => {
+  const deleted = [];
+  let open = true;
+  chrome.offscreen = {
+    hasDocument: async () => open,
+    closeDocument: async () => {
+      open = false;
+    },
+  };
+  globalThis.caches = { delete: async (key) => deleted.push(key) };
+  t.after(() => {
+    delete globalThis.caches;
+    delete chrome.offscreen;
+  });
+  const remove = () => new Promise((resolve) => runtime.onMessage.emit({ type: 'kokoro-remove' }, { tab: {} }, resolve));
+  assert.deepEqual(await remove(), { removed: true });
+  assert.equal(open, false);
+  assert.deepEqual(deleted, ['companion-kokoro-v1']);
+  caches.delete = async () => {
+    throw new Error('Storage unavailable');
+  };
+  assert.match((await remove()).error, /Storage unavailable/);
+});
+
 test('waits for macOS voices on cold start and excludes remote or untimed voices', async () => {
   let cold = true;
   tts.getVoices = async () => {

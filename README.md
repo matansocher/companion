@@ -1,26 +1,45 @@
 # Companion reader
 
-A Manifest V3 Chrome extension that reads pages aloud with local Mac voices and highlights each spoken word. See [Setup](#setup) to install it.
+A Manifest V3 Chrome extension that reads pages aloud with on-device voices and highlights each spoken word. See [Setup](#setup) to install it.
 
 ## Using the reader
 
 Click the Companion toolbar icon on a regular web page to open or close the floating player.
 Drag its header to move it, minimize to keep listening, or close to stop and remove the controls.
-Hover over a heading or paragraph and click its play button, or focus it with Tab and press Enter.
-Reading continues in page order, including dynamically added text.
-Scroll manually to suspend automatic following, then press **Follow** beside the speed
+Click a word to start there, hover over a heading or paragraph and click its play button, or focus it with Tab and press Enter.
+Continuous reading prefers a single article or main region and skips common ads, bylines and recommendation blocks. Unusual page layouts can still include unrelated text.
+Scroll manually to suspend automatic following, then press the **Follow** crosshair beside the speed
 slider to return to the spoken word. Press it again to turn following off.
 
 To hear only a passage, select it and choose **Read with Companion** from the context
 menu or press **Option+Shift+R** on Mac. Change conflicting shortcuts at
 `chrome://extensions/shortcuts`. Open **Settings** using the gear to choose a voice by
-portrait, preview it while idle, or change the background and accent colors. The accent
+portrait, hover over a portrait to preview it while idle, or change the background and accent colors. The accent
 also highlights the current word. **Reset colors** restores navy and yellow.
-Drag the speed slider from 0.5× to 3× in 0.05× steps. Changing voice or speed restarts the sentence.
-Only voice, speed and color preferences are saved locally.
+Drag the speed slider from 0.5× to 3× in 0.05× steps. Kokoro changes speed live; Mac voices restart at the current word. Changing voices restarts the sentence.
 
-The reader uses only Karen and Daniel. No API server or keys are
-needed. Install either voice in macOS Accessibility settings. PDFs, editors,
+**Focus mode** dims the page around the current paragraph. **Auto-minimize** collapses the player after a few seconds of listening away from the controls. Hover over it to expand. Both options are in Settings.
+
+While the reader is open, hold **Option+Shift** (Alt+Shift) and press **P** to play or pause, **←** to rewind about five seconds, or **↑ / ↓** to change speed. Shortcuts leave text fields and editors alone.
+
+### Reading history
+
+Press Play when returning to an unfinished page to resume at the saved word. **Settings → Reading history** shows recent pages and approximate progress by block. Select the current entry to resume, or open another page and click the Companion toolbar icon there. Use **Clear history** to remove saved entries.
+
+History stays local and records the page title, origin and path, position, progress and timestamp, not the article body or selected text. Pages differing only by query or fragment share an entry. Selections, local files and incognito extension sessions are excluded. The preview uses separate browser storage.
+
+### Choosing a voice
+
+- **Kokoro AI:** Open **Settings → Download voices** while online. The first download (~94 MB) includes the [timestamped Kokoro model](https://huggingface.co/shawnahmed/Kokoro-82M-v1.0-ONNX-timestamped), tokenizer and two English voices. Choose the left portrait for Heart or the right for Michael. Companion starts loading the selected AI model when the player opens. The first words can still take a few seconds. Kokoro prepares up to four sentences ahead at faster speeds, varies pauses at sentence, paragraph and heading boundaries, and expands common English acronyms, numbers, currencies, ISO and US dates, and web addresses.
+- **Mac voices:** Install Karen or Daniel in macOS Accessibility settings. No Kokoro download is needed.
+
+Choose **Settings → Remove AI voices** to delete the downloaded files and free about 94 MB. This stops Kokoro playback and switches to an available Mac voice if needed. You can download the voices again from Settings.
+
+Kokoro runs in Chrome using bundled WebAssembly. The download fetches model data from Hugging Face, not executable code. Reading text stays on the device. No helper app, account, API key or server is required. The preview and extension have separate caches; clearing their storage requires a new download.
+
+### Supported pages
+
+PDFs, editors,
 embedded frames and Chrome internal pages aren't supported. For local HTML files, enable
 **Allow access to file URLs** in Companion's extension details. Automatic reading includes
 headings, paragraphs, quotes, list items, table rows, captions and plain text blocks.
@@ -61,7 +80,7 @@ npm run dev:api   # run the API at http://localhost:3000
 
 After a rebuild, reload the extension in `chrome://extensions`, refresh the page and reopen the reader.
 
-`npm run dev:ui` opens a sample article using the browser's Web Speech API. Use **Compare all** to
+`npm run dev:ui` opens a sample article using Kokoro or the browser's Web Speech API. Use **Compare all** to
 preview the original and ten alternative players in dark or light mode. Choosing a design changes
 the test page only. Use the unpacked extension to test Chrome TTS, toolbar injection and shortcuts.
 

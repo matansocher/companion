@@ -1,0 +1,247 @@
+import { type AudioChunk, download, type Result } from './kokoro.ts';
+
+function createWorker() {
+  const worker = new Worker(new URL('./kokoro.worker.ts', import.meta.url), { type: 'module' });
+  worker.onerror = (event) => {
+    const errorMessage = event.message || 'Kokoro failed to start.';
+    active?.stop({ type: 'error', errorMessage });
+    unloadAI(errorMessage);
+  };
+  worker.onmessage = ({ data }: MessageEvent<(Result | { ready: true }) & { id: number }>) => {
+    const warm = warming.get(data.id);
+    if (warm) {
+      warming.delete(data.id);
+      if ('error' in data) warm.reject(new Error(data.error));
+      else warm.resolve();
+      return;
+    }
+    if (data.id !== revision || 'ready' in data) return;
+    const entry = buffer.find((item) => !item.finished);
+    if (!entry) return;
+    if ('samples' in data) entry.chunks.push(data);
+    else {
+      entry.finished = true;
+      if ('error' in data) entry.error = data.error;
+    }
+    if (entry === buffer[0]) active?.next();
+  };
+  return worker;
+}
+
+// HTMLAudioElement preserves pitch when playback speed changes.
+function audioUrl(samples: Float32Array) {
+  const wav = new ArrayBuffer(44 + samples.length * 2);
+  const header = new DataView(wav);
+  header.setUint32(0, 0x52494646); // RIFF
+  header.setUint32(4, wav.byteLength - 8, true);
+  header.setUint32(8, 0x57415645); // WAVE
+  header.setUint32(12, 0x666d7420); // fmt
+  header.setUint32(16, 16, true);
+  header.setUint16(20, 1, true);
+  header.setUint16(22, 1, true);
+  header.setUint32(24, 24000, true);
+  header.setUint32(28, 48000, true);
+  header.setUint16(32, 2, true);
+  header.setUint16(34, 16, true);
+  header.setUint32(36, 0x64617461); // data
+  header.setUint32(40, wav.byteLength - 44, true);
+  const pcm = new Int16Array(wav, 44);
+  samples.forEach((value, i) => (pcm[i] = Math.max(-1, Math.min(1, value)) * 32767));
+  return URL.createObjectURL(new Blob([wav], { type: 'audio/wav' }));
+}
+
+let engine: Worker | undefined;
+let requestId = 0;
+let revision = 0;
+const warming = new Map<number, { resolve: () => void; reject: (error: Error) => void }>();
+let active: ReturnType<typeof playback> | undefined;
+type SentenceAudio = { text: string; voice: string; chunks: AudioChunk[]; finished: boolean; error?: string };
+const buffer: SentenceAudio[] = [];
+let expiry: number | undefined;
+
+export function warmAudio() {
+  return new Promise<void>((resolve, reject) => {
+    engine ??= createWorker();
+    const id = ++requestId;
+    warming.set(id, { resolve, reject });
+    engine.postMessage({ action: 'warm', id });
+  });
+}
+
+function discard(worker: Worker) {
+  clearTimeout(expiry);
+  buffer.length = 0;
+  worker.postMessage({ action: 'stop' });
+}
+
+function playback(worker: Worker, sentence: SentenceAudio, rate: number, emit: (event: chrome.tts.TtsEvent) => void, ahead: string[], pauseMs: number) {
+  let audio: HTMLAudioElement | undefined;
+  let timer: number | undefined;
+  let gapTimer: number | undefined;
+  let gapStart = 0;
+  let started = false;
+  let paused = false;
+  let stopped = false;
+  function extendQueue() {
+    const { voice } = sentence;
+    for (const text of ahead.slice(buffer.length - 1)) {
+      buffer.push({ text, voice, chunks: [], finished: false });
+      worker.postMessage({ action: 'speak', text, voice, id: revision });
+    }
+  }
+  function clear() {
+    clearInterval(timer);
+    if (!audio) return;
+    audio.pause();
+    URL.revokeObjectURL(audio.src);
+    audio = undefined;
+  }
+  function stop(event?: chrome.tts.TtsEvent) {
+    if (stopped) return;
+    stopped = true;
+    active = undefined;
+    clearTimeout(gapTimer);
+    clear();
+    if (event?.type === 'end' && buffer.length > 1) {
+      buffer.shift();
+      // Allow the reader to advance through React and the extension ports.
+      expiry = window.setTimeout(() => discard(worker), 5000);
+    } else discard(worker);
+    if (event) emit(event);
+  }
+  const fail = (error: unknown) => stop({ type: 'error', errorMessage: String(error) });
+  function next() {
+    if (stopped || !started || audio || paused || gapTimer !== undefined) return;
+    if (sentence.error !== undefined) return fail(sentence.error);
+    const chunk = sentence.chunks.shift();
+    if (!chunk) {
+      if (!sentence.finished) return;
+      if (pauseMs <= 0) return stop({ type: 'end' });
+      gapStart = performance.now();
+      gapTimer = window.setTimeout(() => stop({ type: 'end' }), pauseMs);
+      return;
+    }
+    const player = new Audio(audioUrl(chunk.samples));
+    audio = player;
+    player.playbackRate = rate;
+    let i = 0;
+    const { cues } = chunk;
+    function tick() {
+      while (i < cues.length && player.currentTime >= cues[i].time) {
+        const { charIndex, length } = cues[i++];
+        emit({ type: 'word', charIndex, length });
+      }
+    }
+    player.onended = () => {
+      if (stopped) return;
+      tick();
+      clear();
+      next();
+    };
+    timer = window.setInterval(tick, 20);
+    void player.play().catch(fail);
+  }
+  return {
+    stop,
+    next,
+    start() {
+      if (stopped) return;
+      started = true;
+      extendQueue();
+      next();
+    },
+    setRate(speed: number, upcoming: string[]) {
+      if (stopped) return;
+      rate = speed;
+      if (audio) audio.playbackRate = speed;
+      ahead = upcoming;
+      if (started) extendQueue();
+    },
+    control(action: 'pause' | 'resume') {
+      if (stopped) return;
+      paused = action === 'pause';
+      if (paused) {
+        audio?.pause();
+        if (gapTimer !== undefined) {
+          clearTimeout(gapTimer);
+          gapTimer = undefined;
+          pauseMs -= performance.now() - gapStart;
+        }
+      } else if (audio) void audio.play().catch(fail);
+      else next();
+    },
+  };
+}
+
+export function playAI(text: string, voice: string, rate: number, emit: (event: chrome.tts.TtsEvent) => void, ahead: string[] = [], pauseMs = 0) {
+  active?.stop({ type: 'interrupted' });
+  engine ??= createWorker();
+  const worker = engine;
+  clearTimeout(expiry);
+  const texts = [text, ...ahead];
+  // Slowing down can shrink the requested window; let already queued audio drain.
+  if (buffer.some((entry, i) => entry.voice !== voice || (i < texts.length && entry.text !== texts[i]))) discard(worker);
+  const continuing = buffer.length > 0;
+  if (!continuing) {
+    revision = ++requestId;
+    buffer.push({ text, voice, chunks: [], finished: false });
+  }
+  const session = playback(worker, buffer[0], rate, emit, ahead, pauseMs);
+  active = session;
+  function enqueue() {
+    if (active !== session) return;
+    if (!continuing) worker.postMessage({ action: 'speak', text, voice, id: revision });
+    session.start();
+  }
+  // Debounce manual changes, never a buffered sentence transition.
+  if (continuing) queueMicrotask(enqueue);
+  else window.setTimeout(enqueue, 150);
+  return session;
+}
+
+export function controlAI(action: 'pause' | 'resume') {
+  active?.control(action);
+}
+
+export function setPlaybackRate(rate: number, ahead: string[]) {
+  active?.setRate(rate, ahead);
+}
+
+export function unloadAI(reason = 'AI voices unloaded.') {
+  for (const warm of warming.values()) warm.reject(new Error(reason));
+  warming.clear();
+  active?.stop();
+  if (engine && buffer.length) discard(engine);
+  engine?.terminate();
+  engine = undefined;
+}
+
+export function listenForAudio() {
+  chrome.runtime.onConnect.addListener((port) => {
+    if (port.name !== 'kokoro-audio' || port.sender?.tab) return;
+    let session: ReturnType<typeof playback> | undefined;
+    let connected = true;
+    const send = (event: unknown) => {
+      if (connected) port.postMessage(event);
+    };
+    port.onDisconnect.addListener(() => {
+      connected = false;
+      session?.stop();
+    });
+    async function prepare(action: 'warm' | 'install') {
+      try {
+        if (action === 'warm') await warmAudio();
+        else await download((progress) => send({ progress }));
+        send({ ready: true });
+      } catch (error) {
+        send({ error: String(error) });
+      }
+    }
+    port.onMessage.addListener(({ action, text, voice, rate, ahead, pauseMs }: { action: string; text: string; voice: string; rate: number; ahead?: string[]; pauseMs?: number }) => {
+      if (action === 'install' || action === 'warm') void prepare(action);
+      else if (action === 'speak') session = playAI(text, voice, rate, send, ahead, pauseMs);
+      else if (action === 'rate') session?.setRate(rate, ahead ?? []);
+      else if (action === 'pause' || action === 'resume') session?.control(action);
+    });
+  });
+}
