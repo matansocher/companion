@@ -2,9 +2,10 @@ import { AudioLines, Check, ChevronDown, ChevronUp, Crosshair, GripVertical, Pau
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import daniel from './daniel.svg';
 import karen from './karen.svg';
+import { aiVoices } from './kokoro';
 import { capture, highlights, type Passage, readingBlocks, selectionRange } from './page';
 import ParagraphButtons from './ParagraphButtons';
-import { control, extension, localVoices, speak, wordAt } from './speech';
+import { control, extension, hasAI, installAI, localVoices, speak, wordAt } from './speech';
 import { type Colors, defaults, foreground, readColors, themeStyle } from './theme';
 
 const speedRange = { min: 0.5, max: 3, step: 0.05 };
@@ -21,6 +22,8 @@ export default function App({ close, request, range }: Props) {
   const [items, setItems] = useState(readingBlocks);
   const [selection, setSelection] = useState(range);
   const [voices, setVoices] = useState<string[]>();
+  const [download, setDownload] = useState<number>();
+  const [downloadError, setDownloadError] = useState('');
   const [voice, setVoice] = useState('');
   const [colors, setColors] = useState(defaults);
   const settings = useRef<HTMLDialogElement>(null);
@@ -87,10 +90,11 @@ export default function App({ close, request, range }: Props) {
     let mounted = true;
     async function load() {
       try {
-        const installed = await localVoices();
+        const [installed, ready] = await Promise.all([localVoices(), hasAI()]);
         const preferences: Record<string, unknown> = extension ? await chrome.storage.local.get(['voice', 'speed', 'background', 'accent']) : localStorage;
         if (!mounted) return;
         const available = ['Karen', 'Daniel'].filter((name) => installed.includes(name));
+        if (ready) available.push(...aiVoices);
         setVoices(available);
         setVoice(available.find((name) => name === preferences.voice) ?? available[0] ?? '');
         setColors(readColors(preferences.background, preferences.accent));
@@ -184,8 +188,11 @@ export default function App({ close, request, range }: Props) {
     if (!reading || !voice) return;
     let live = true;
     let heard = false;
-    const text = line?.text ?? sample;
-    if (progress.current) progress.current.value = reading.index / (passage?.lines.length ?? 1);
+    const text = line?.text ?? (aiVoices.includes(voice) ? 'The sea was a sheet of silver.' : sample);
+    if (progress.current) {
+      if (aiVoices.includes(voice)) progress.current.removeAttribute('value');
+      else progress.current.value = reading.index / (passage?.lines.length ?? 1);
+    }
     marks.current?.clear();
     const cancel = speak(text, voice, rate, (event) => {
       if (!live) return;
@@ -240,12 +247,25 @@ export default function App({ close, request, range }: Props) {
       if (colors[key] !== next[key]) save(key, next[key]);
     }
   }
+  async function addVoices() {
+    setDownloadError('');
+    setDownload(0);
+    try {
+      await installAI(setDownload);
+      setVoices((current) => [...new Set([...(current ?? []), ...aiVoices])]);
+      if (!voice) setVoice(aiVoices[0]);
+    } catch (reason) {
+      setDownloadError(`${String(reason)} Check your connection and retry.`);
+    } finally {
+      setDownload(undefined);
+    }
+  }
   const idleAction = selection ? 'Read selection' : 'Read from here';
   const playbackAction = paused ? 'Resume' : 'Pause';
   const action = reading ? playbackAction : idleAction;
   const speed = draftRate ?? rate;
   const emptyMessage = !reading && !selection && !items.length ? 'Select text to start reading.' : '';
-  const message = error || (voices?.length === 0 ? 'Install Karen or Daniel in macOS Accessibility settings.' : emptyMessage);
+  const message = error || (voices?.length === 0 ? 'Open Settings to download AI voices or install Karen or Daniel on your Mac.' : emptyMessage);
   return (
     <div style={themeStyle(colors)}>
       {voice && <ParagraphButtons items={items} active={active} playing={playing} onPlay={(item) => (item === active ? toggle() : start(item))} />}
@@ -301,6 +321,11 @@ export default function App({ close, request, range }: Props) {
         </header>
         <div hidden={collapsed}>
           {reading && <progress ref={progress} aria-label="Passage progress" max={1} />}
+          {reading && !paused && aiVoices.includes(voice) && (
+            <div className="preparing" role="status">
+              Preparing speech…
+            </div>
+          )}
           <div className="transport">
             <button aria-label="Replay sentence" title="Replay sentence" disabled={!reading} onClick={restart}>
               <RotateCcw />
@@ -350,16 +375,32 @@ export default function App({ close, request, range }: Props) {
             <X />
           </button>
         </div>
-        <div className="voices" role="group" aria-label="English voices">
-          {voices?.map((name) => (
-            <button key={name} aria-label={name} aria-pressed={name === voice} onClick={() => choose(name)}>
-              <img src={name === 'Karen' ? karen : daniel} alt="" draggable={false} />
-              {name === voice && <Check size={12} />}
+        {!voices && 'Loading voices…'}
+        {['Mac voices', 'Kokoro AI'].map((group) => {
+          const names = voices?.filter((name) => aiVoices.includes(name) === (group === 'Kokoro AI'));
+          if (!names?.length) return null;
+          return (
+            <div key={group} className="voices" role="group" aria-label={group}>
+              <span>{group}</span>
+              {names.map((name) => (
+                <button key={name} title={name} aria-label={name} aria-pressed={name === voice} onClick={() => choose(name)}>
+                  <img src={name === 'Karen' || name === 'Heart' ? karen : daniel} alt="" draggable={false} />
+                  {name === voice && <Check size={12} />}
+                </button>
+              ))}
+            </div>
+          );
+        })}
+        {voices && !voices.includes(aiVoices[0]) && (
+          <div className="ai-install">
+            <strong>Kokoro AI</strong>
+            <span>Two English voices. Works offline.</span>
+            <button disabled={download !== undefined} aria-live="polite" onClick={() => void addVoices()}>
+              {download === undefined ? 'Download voices · 94 MB' : `Downloading… ${download}%`}
             </button>
-          ))}
-          {!voices && 'Loading voices…'}
-          {voices?.length === 0 && 'Install Karen or Daniel in macOS Accessibility settings.'}
-        </div>
+            {downloadError && <div role="alert">{downloadError}</div>}
+          </div>
+        )}
         {(['background', 'accent'] as const).map((key) => (
           <label key={key}>
             {key === 'background' ? 'Background' : 'Accent'}

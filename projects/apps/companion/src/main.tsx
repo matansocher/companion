@@ -1,5 +1,6 @@
 import { createRoot, type Root } from 'react-dom/client';
 import App from './App';
+import { listenForAudio } from './audio';
 import css from './index.css?inline';
 import { selectionRange } from './page';
 import { extension } from './speech';
@@ -37,7 +38,10 @@ function open(selection = false) {
   return host;
 }
 
-if (extension) {
+if (extension && location.protocol === 'chrome-extension:') {
+  listenForAudio();
+  void chrome.runtime.sendMessage({ type: 'kokoro-ready' });
+} else if (extension) {
   chrome.runtime.onMessage.addListener((message: unknown, sender, reply) => {
     if (sender.id === chrome.runtime.id && message && typeof message === 'object' && 'type' in message && message.type === 'companion-open') {
       open('selection' in message && message.selection === true);

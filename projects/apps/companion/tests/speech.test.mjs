@@ -1,6 +1,27 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { wordTimes } from '../src/kokoro.ts';
 import { splitText, wordAt } from '../src/speech.ts';
+
+test('Kokoro word cues account for padding and punctuation without shifting UTF-16 offsets', () => {
+  const text = '🌊 sea, sea';
+  const cues = wordTimes(
+    [
+      { token: 1, charIndex: text.indexOf('sea'), length: 3 },
+      { token: 5, charIndex: text.lastIndexOf('sea'), length: 3 },
+    ],
+    Float32Array.of(2, 3, 3, 1, 1, 8, 2),
+    24000,
+  );
+  assert.deepEqual(cues, [
+    { time: 0.1, charIndex: 3, length: 3 },
+    { time: 0.5, charIndex: 8, length: 3 },
+  ]);
+});
+
+test('rejects missing token durations instead of guessing a highlight position', () => {
+  assert.throws(() => wordTimes([{ token: 2, charIndex: 0, length: 1 }], Float32Array.of(1, 2), 1200), /timing/);
+});
 
 test('maps repeated words back to the selection after emoji and whitespace', () => {
   const selection = '  First sentence.\n  🌊 coast, coast.  ';

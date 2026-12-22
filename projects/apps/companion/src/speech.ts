@@ -1,3 +1,6 @@
+import { controlAI, download, playAI } from './audio.ts';
+import { aiVoices, modelCache, readyKey } from './kokoro.ts';
+
 export type Sentence = { text: string; offset: number };
 export type Word = { start: number; end: number };
 
@@ -32,6 +35,25 @@ export function wordAt(text: string, index: number, length?: number): Word | und
 
 export const extension = !!globalThis.chrome?.runtime?.id;
 
+export async function hasAI() {
+  if (extension) return chrome.runtime.sendMessage<unknown, boolean>({ type: 'kokoro-status' });
+  return !!(await caches.match(readyKey, { cacheName: modelCache }));
+}
+
+export function installAI(update: (progress: number) => void) {
+  if (!extension) return download(update);
+  return new Promise<void>((resolve, reject) => {
+    const installer = chrome.runtime.connect({ name: 'kokoro-install' });
+    installer.onDisconnect.addListener(() => reject(new Error(chrome.runtime.lastError?.message || 'Download interrupted.')));
+    installer.onMessage.addListener((event: { progress?: number; ready?: boolean; error?: string }) => {
+      if (event.progress !== undefined) return update(event.progress);
+      if (event.ready) resolve();
+      else reject(new Error(event.error));
+      installer.disconnect();
+    });
+  });
+}
+
 export async function localVoices() {
   if (!extension) {
     return speechSynthesis
@@ -43,6 +65,7 @@ export async function localVoices() {
 }
 
 let port: chrome.runtime.Port | undefined;
+let previewAI = false;
 
 export function speak(text: string, voiceName: string, rate: number, onEvent: (event: chrome.tts.TtsEvent) => void) {
   if (extension) {
@@ -71,7 +94,8 @@ export function speak(text: string, voiceName: string, rate: number, onEvent: (e
       connection.disconnect();
     };
   }
-  // The development page has no extension APIs. Use a local browser voice for the sample.
+  previewAI = aiVoices.includes(voiceName);
+  if (previewAI) return playAI(text, voiceName, rate, onEvent).stop;
   const voice = speechSynthesis.getVoices().find((v) => v.localService && v.name === voiceName);
   if (!voice) return onEvent({ type: 'error', errorMessage: 'Choose an installed English voice.' });
   const utterance = new SpeechSynthesisUtterance(text);
@@ -88,5 +112,6 @@ export function speak(text: string, voiceName: string, rate: number, onEvent: (e
 
 export function control(action: 'pause' | 'resume') {
   if (extension) port?.postMessage({ action });
+  else if (previewAI) controlAI(action);
   else speechSynthesis[action]();
 }
