@@ -1,4 +1,48 @@
 /* Only loaded by the design studio. The reader and gallery share this sheet. */
+.settings[data-placement='side'] {
+  width: min(100vw - 24px, clamp(222px, var(--side-room), 256px));
+}
+.settings[data-placement='fold'] {
+  width: min(236px, 100vw - 24px);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .settings[open][data-placement='side'] {
+    animation: slide-side 250ms cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  .settings[open][data-placement='gear'] {
+    animation: zoom-gear 230ms cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  .settings[open][data-placement='fold'] {
+    animation: fold-panel 280ms cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  .settings[open][data-placement='overlay'] {
+    animation: expand-panel 250ms cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  @keyframes slide-side {
+    from {
+      opacity: 0;
+      transform: translateX(calc(var(--enter-x) * 2 + 8px));
+    }
+  }
+  @keyframes zoom-gear {
+    from {
+      opacity: 0;
+      transform: scale(0.78);
+    }
+  }
+  @keyframes fold-panel {
+    from {
+      opacity: 0;
+      transform: perspective(900px) rotateX(35deg) scaleY(0.7);
+    }
+  }
+  @keyframes expand-panel {
+    from {
+      opacity: 0.35;
+      transform: scale(0.94, 0.38);
+    }
+  }
+}
 .sample ~ * .karaoke {
   display: none;
 }

@@ -19,7 +19,7 @@ import {
   selectionRange,
 } from './page';
 import ParagraphButtons from './ParagraphButtons';
-import { move, readAnchor, restore, snap } from './position';
+import { move, placeSettings, readAnchor, restore, snap } from './position';
 import { control, extension, hasAI, installAI, localVoices, removeAI, setAIRate, speak, warmAI, wordAt } from './speech';
 import { type Colors, defaults, foreground, readColors, themeStyle } from './theme';
 
@@ -341,7 +341,12 @@ export default function App({ close, request, range }: Props) {
         clearTimeout(clickTimer);
         // Give double-click word selection priority over a playback jump.
         const next = findWord(event);
-        if (next) clickTimer = window.setTimeout(() => jump(next), 220);
+        if (next) {
+          clickTimer = window.setTimeout(() => {
+            decoration.clearPreview();
+            jump(next);
+          }, 220);
+        }
       },
       { signal },
     );
@@ -363,12 +368,22 @@ export default function App({ close, request, range }: Props) {
     }
     const resize = new ResizeObserver(fit);
     resize.observe(element);
+    const dialog = settings.current!;
+    const dock = () => placeSettings(element, dialog);
+    const settingsResize = new ResizeObserver(dock);
+    settingsResize.observe(dialog);
+    settingsResize.observe(element);
+    const movement = new MutationObserver(dock);
+    movement.observe(element, { attributes: true, attributeFilter: ['style'] });
     window.addEventListener('resize', fit, { signal });
+    window.addEventListener('resize', dock, { signal });
     return () => {
       events.abort();
       clearTimeout(clickTimer);
       clearTimeout(timer);
       resize.disconnect();
+      settingsResize.disconnect();
+      movement.disconnect();
       observer.disconnect();
       decoration.dispose();
     };
@@ -671,7 +686,16 @@ export default function App({ close, request, range }: Props) {
             </button>
           )}
           {!collapsed && (
-            <button title="Settings" aria-label="Settings" aria-haspopup="dialog" onClick={() => settings.current?.showModal()}>
+            <button
+              title="Settings"
+              aria-label="Settings"
+              aria-haspopup="dialog"
+              onClick={() => {
+                const dialog = settings.current!;
+                dialog.showModal();
+                placeSettings(panel.current!, dialog);
+              }}
+            >
               <Settings />
             </button>
           )}
@@ -734,7 +758,7 @@ export default function App({ close, request, range }: Props) {
         </div>
         {message && <div role="alert">{message}</div>}
       </div>
-      <dialog ref={settings} closedby="any" onClick={dismissBackdrop} aria-labelledby="settings-title" onClose={cancelPreview} onKeyDown={(event) => event.stopPropagation()}>
+      <dialog className="settings" ref={settings} closedby="any" onClick={dismissBackdrop} aria-labelledby="settings-title" onClose={cancelPreview} onKeyDown={(event) => event.stopPropagation()}>
         <div className="settings-title">
           <strong id="settings-title">Settings</strong>
           <button title="Close settings" aria-label="Close settings" onClick={() => settings.current?.close()}>

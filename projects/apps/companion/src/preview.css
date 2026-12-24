@@ -98,6 +98,26 @@ select {
 #sample[aria-pressed='true'] {
   color: var(--selected);
 }
+.settings-tools {
+  display: flex;
+  gap: 2px;
+  margin-left: auto;
+}
+.settings-tools select {
+  border-radius: 10px 0 0 10px;
+}
+.settings-tools button {
+  border-radius: 0 10px 10px 0;
+}
+@media (max-width: 720px) {
+  .settings-tools {
+    margin: 0;
+    flex-basis: 100%;
+  }
+  .settings-tools select {
+    flex: 1;
+  }
+}
 .motion-tools .switcher {
   flex: 0 1 auto;
   min-width: 0;

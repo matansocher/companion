@@ -156,6 +156,19 @@ export function restartAccent(marker: HTMLElement) {
   }
 }
 
+function placeMarker(marker: HTMLElement, fragments: DOMRect[]) {
+  marker.hidden = !fragments.length;
+  while (marker.children.length > fragments.length) marker.lastElementChild?.remove();
+  fragments.forEach((part, index) => {
+    const line = marker.children[index] ?? marker.appendChild(document.createElement('span'));
+    if (!(line instanceof HTMLElement)) return;
+    line.style.left = `${part.left}px`;
+    line.style.top = `${part.top}px`;
+    line.style.height = `${part.height + 2}px`;
+    line.style.width = `${part.width}px`;
+  });
+}
+
 export function highlights(player: HTMLElement, marker: HTMLElement) {
   const style = new CSSStyleSheet();
   document.adoptedStyleSheets = [...document.adoptedStyleSheets, style];
@@ -163,6 +176,12 @@ export function highlights(player: HTMLElement, marker: HTMLElement) {
   const word = new Highlight();
   const paragraph = new Highlight();
   const start = new Highlight();
+  const previewMarker = document.createElement('div');
+  previewMarker.className = 'karaoke';
+  previewMarker.hidden = true;
+  previewMarker.setAttribute('aria-hidden', 'true');
+  marker.after(previewMarker);
+  let previewRange: Range | undefined;
   paragraph.priority = -2;
   start.priority = -1;
   CSS.highlights.set('companion-preview', paragraph);
@@ -177,6 +196,8 @@ export function highlights(player: HTMLElement, marker: HTMLElement) {
   }
   function clearPreview() {
     setPointer();
+    previewRange = undefined;
+    previewMarker.hidden = true;
     hovered = undefined;
     paragraph.clear();
     start.clear();
@@ -187,6 +208,27 @@ export function highlights(player: HTMLElement, marker: HTMLElement) {
   let current: Range | undefined;
   let lastScroll = -Infinity;
   let karaoke = true;
+  function sameWord(a?: Range, b?: Range) {
+    return a && b && a.startContainer === b.startContainer && a.startOffset === b.startOffset && a.endContainer === b.endContainer && a.endOffset === b.endOffset;
+  }
+  function showPreview(range?: Range) {
+    const same = sameWord(range, previewRange);
+    previewRange = range;
+    if (!same) {
+      start.clear();
+      if (range) start.add(range);
+    }
+    if (!range || !karaoke || sameWord(range, current)) {
+      previewMarker.hidden = true;
+      return;
+    }
+    if (same && !previewMarker.hidden) return;
+    placeMarker(
+      previewMarker,
+      Array.from(range.getClientRects()).filter((part) => part.width > 0),
+    );
+    restartAccent(previewMarker);
+  }
   let animation: Animation | undefined;
   let lastCue = -Infinity;
   let outgoing: HTMLElement | undefined;
@@ -218,16 +260,7 @@ export function highlights(player: HTMLElement, marker: HTMLElement) {
         tail.animate([{ opacity: 1 }, { opacity: 0 }], { duration, easing: 'ease-out', fill: 'forwards' }).onfinish = () => tail.remove();
       }
     }
-    marker.hidden = !fragments.length;
-    while (marker.children.length > fragments.length) marker.lastElementChild?.remove();
-    fragments.forEach((part, index) => {
-      const line = marker.children[index] ?? marker.appendChild(document.createElement('span'));
-      if (!(line instanceof HTMLElement)) return;
-      line.style.left = `${part.left}px`;
-      line.style.top = `${part.top}px`;
-      line.style.height = `${part.height + 2}px`;
-      line.style.width = `${part.width}px`;
-    });
+    placeMarker(marker, fragments);
     if (animate) restartAccent(marker);
     if (!smooth || !next) return;
     if (glide && previous) {
@@ -248,6 +281,7 @@ export function highlights(player: HTMLElement, marker: HTMLElement) {
     sentence.clear();
     word.clear();
     current = undefined;
+    if (previewRange) showPreview(previewRange);
     lastScroll = -Infinity;
   }
   function follow() {
@@ -279,8 +313,7 @@ export function highlights(player: HTMLElement, marker: HTMLElement) {
       }
       const hit = pointedWord(event, hovered);
       setPointer(hit ? target : undefined);
-      start.clear();
-      if (hit) start.add(hit.range);
+      showPreview(hit?.range);
     },
     follow,
     reposition,
@@ -288,8 +321,10 @@ export function highlights(player: HTMLElement, marker: HTMLElement) {
       animation?.cancel();
       removeOutgoing();
       karaoke = effect !== 'Off';
-      marker.dataset.motion = effect;
-      marker.toggleAttribute('data-fill', mode === 'Background');
+      for (const layer of [marker, previewMarker]) {
+        layer.dataset.motion = effect;
+        layer.toggleAttribute('data-fill', mode === 'Background');
+      }
       marker.hidden = !karaoke || !current;
       const styles = {
         Background: karaoke ? '' : `background-color: ${accent}; color: ${ink};`,
@@ -300,11 +335,12 @@ export function highlights(player: HTMLElement, marker: HTMLElement) {
       style.replaceSync(`
         [data-companion-word-pointer] { cursor: pointer !important; }
         ::highlight(companion-preview) { background-color: ${accent}1a; }
-        ::highlight(companion-start) { background-color: ${accent}42; text-decoration: underline dotted 2px currentColor; }
+        ::highlight(companion-start) { ${styles[mode]} }
         ::highlight(companion-line) { background-color: ${accent}38; }
         ::highlight(companion-word) { ${styles[mode]} }
       `);
       align();
+      showPreview(previewRange);
     },
     paint(passage: Passage, line: Sentence, cue: Word) {
       const full = passage.locate(line.offset, line.offset + line.text.length);
@@ -314,12 +350,14 @@ export function highlights(player: HTMLElement, marker: HTMLElement) {
       sentence.add(full);
       word.clear();
       word.add(current);
+      if (previewRange) showPreview(previewRange);
       align(true);
       return true;
     },
     dispose() {
       clear();
       clearPreview();
+      previewMarker.remove();
       CSS.highlights.delete('companion-preview');
       CSS.highlights.delete('companion-start');
       window.removeEventListener('scroll', reposition, true);

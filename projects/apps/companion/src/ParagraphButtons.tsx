@@ -57,7 +57,15 @@ export default function ParagraphButtons({ items, active, playing, onPlay, onPre
     }
     const { signal } = events;
     document.addEventListener('pointermove', enter, { signal });
-    for (const type of ['pointerdown', 'pointerleave', 'pointercancel', 'selectionchange']) document.addEventListener(type, clearPreview, { signal });
+    for (const type of ['pointerleave', 'pointercancel']) document.addEventListener(type, clearPreview, { signal });
+    document.addEventListener(
+      'selectionchange',
+      () => {
+        if (!window.getSelection()?.isCollapsed) clearPreview();
+      },
+      { signal },
+    );
+    window.addEventListener('resize', clearPreview, { signal });
     window.addEventListener('scroll', clearPreview, { signal, capture: true });
     window.addEventListener('blur', clearPreview, { signal });
     document.addEventListener('focusin', enter, { signal });

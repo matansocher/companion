@@ -4,6 +4,7 @@ import styles from './variations.css?inline';
 
 const designs = ['Original', 'Ribbon', 'Vinyl', 'Keypad', 'Bookmark', 'Duet', 'Console', 'Pocket', 'Orbit', 'Folio', 'Pop'];
 const selector = document.querySelector<HTMLSelectElement>('#design')!;
+const placement = document.querySelector<HTMLSelectElement>('#placement')!;
 const dialog = document.querySelector('dialog')!;
 const gallery = document.querySelector<HTMLElement>('#gallery')!;
 const sheet = new CSSStyleSheet();
@@ -22,6 +23,15 @@ function showPlayer() {
   const shadow = host.shadowRoot;
   if (!shadow.adoptedStyleSheets.includes(sheet)) {
     shadow.adoptedStyleSheets.push(sheet);
+    shadow.addEventListener(
+      'click',
+      (event) => {
+        if (event.target instanceof Element && event.target.closest('[aria-label="Settings"]')) {
+          shadow.querySelector<HTMLDialogElement>('dialog.settings')!.dataset.placement = placement.value;
+        }
+      },
+      { capture: true },
+    );
     shadow.addEventListener('change', (event) => {
       if (event.target instanceof HTMLSelectElement && event.target.name === 'karaoke') {
         motion.value = event.target.value;
@@ -166,6 +176,16 @@ function previewMotion() {
   step();
 }
 
+function previewSettings() {
+  stopSample?.();
+  const shadow = showPlayer();
+  requestAnimationFrame(() => {
+    shadow?.querySelector<HTMLButtonElement>('[aria-label="Expand"]')?.click();
+    requestAnimationFrame(() => shadow?.querySelector<HTMLButtonElement>('[aria-label="Settings"]')?.click());
+  });
+}
+document.querySelector('#try-settings')?.addEventListener('click', previewSettings, { signal });
+placement.addEventListener('change', previewSettings, { signal });
 sample.addEventListener('click', previewMotion, { signal });
 motion.addEventListener('change', () => changeMotion(motion.selectedIndex), { signal });
 document.querySelector('#previous-motion')?.addEventListener('click', () => changeMotion(motion.selectedIndex - 1), { signal });

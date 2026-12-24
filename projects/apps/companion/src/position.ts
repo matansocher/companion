@@ -29,6 +29,40 @@ export function move(player: HTMLElement, x: number, y: number) {
   player.style.top = `${Math.max(inset, Math.min(y, innerHeight - player.offsetHeight - inset))}px`;
 }
 
+export function placeSettings(player: HTMLElement, dialog: HTMLDialogElement) {
+  if (!dialog.open) return;
+  const box = player.getBoundingClientRect();
+  const gap = 10;
+  const above = box.top >= innerHeight - box.bottom;
+  const left = box.left >= innerWidth - box.right;
+  const placement = dialog.dataset.placement;
+  const room = (above ? box.top : innerHeight - box.bottom) - gap - inset;
+  const sideRoom = (left ? box.left : innerWidth - box.right) - gap - inset;
+  dialog.style.setProperty('--side-room', `${sideRoom}px`);
+  const horizontal = sideRoom >= dialog.offsetWidth;
+  // In a narrow viewport, scroll the settings instead of covering the player.
+  if (!horizontal && room >= 180 && placement !== 'overlay') dialog.style.maxHeight = `${room}px`;
+  else dialog.style.removeProperty('max-height');
+  const { offsetWidth: width, offsetHeight: height } = dialog;
+  let x = left ? box.right - width : box.left;
+  let y = above ? box.top - height - gap : box.bottom + gap;
+  let side = above ? 'above' : 'below';
+  if (placement === 'overlay') {
+    y = above ? box.bottom - height : box.top;
+  } else if (horizontal && (room < height || placement === 'side')) {
+    side = left ? 'left' : 'right';
+    x = left ? box.left - width - gap : box.right + gap;
+    y = above ? box.bottom - height : box.top;
+  } else if (placement === 'gear') {
+    const gear = player.querySelector('[aria-label="Settings"]')?.getBoundingClientRect();
+    if (gear) x = gear.left + (gear.width - width) / 2;
+  } else if (placement === 'fold') {
+    y += above ? gap : -gap;
+  }
+  dialog.dataset.side = side;
+  move(dialog, x, y);
+}
+
 export function restore(player: HTMLElement, anchor?: Anchor) {
   if (!anchor) {
     player.style.removeProperty('left');

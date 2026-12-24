@@ -6,7 +6,7 @@ A Manifest V3 Chrome extension that reads pages aloud with on-device voices and 
 
 Click the Companion toolbar icon on a regular web page to open or close the floating player.
 Drag its header to move it. Release near an edge to snap into place. Companion remembers your relative position across pages and temporarily moves aside if it covers a spoken word. Minimize to keep listening, or close to stop and remove the controls.
-Hover over a heading or paragraph to tint its text. A hand cursor and dotted underline show the exact word where a click will start reading. To read from the beginning, click the paragraph’s play button or focus it with Tab and press Enter.
+Hover over a heading or paragraph to tint its text. A hand cursor and your selected playback highlight show the exact word where a click will start reading. To read from the beginning, click the paragraph’s play button or focus it with Tab and press Enter.
 Continuous reading prefers a single article or main region and skips common ads, bylines and recommendation blocks. Unusual page layouts can still include unrelated text.
 Automatic reading also skips numeric citations, marked footnotes, preformatted code blocks, emoji and long web addresses. Explicit selections bypass those filters.
 Scroll manually to suspend automatic following, then press the **Follow** crosshair beside the speed
@@ -14,7 +14,7 @@ slider to return to the spoken word. Press it again to turn following off.
 
 To hear only a passage, select it and choose **Read with Companion** from the context
 menu or press **Option+Shift+R** on Mac. Change conflicting shortcuts at
-`chrome://extensions/shortcuts`. Open **Settings** using the gear to choose a voice by
+`chrome://extensions/shortcuts`. The gear opens **Settings** next to the player, where you can choose a voice by
 portrait, hover over a portrait to preview it while idle, or change the background and accent colors. The accent
 also highlights the current word. **Reset colors** restores navy and yellow.
 Drag the speed slider from 0.5× to 3× in 0.05× steps. Kokoro changes speed live; Mac voices restart at the current word. Changing voices restarts the sentence.

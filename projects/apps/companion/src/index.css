@@ -192,6 +192,39 @@ dialog {
   box-shadow: 0 16px 56px #05091650;
   direction: ltr;
 }
+dialog.settings {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  --enter-x: 0px;
+  --enter-y: 14px;
+  transform-origin: bottom center;
+}
+.settings[data-side='below'] {
+  --enter-y: -14px;
+  transform-origin: top center;
+}
+.settings[data-side='left'],
+.settings[data-side='right'] {
+  --enter-x: 18px;
+  --enter-y: 0px;
+  transform-origin: right center;
+}
+.settings[data-side='right'] {
+  --enter-x: -18px;
+  transform-origin: left center;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .settings[open] {
+    animation: reveal-settings 190ms cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  @keyframes reveal-settings {
+    from {
+      opacity: 0;
+      transform: translate(var(--enter-x), var(--enter-y));
+    }
+  }
+}
 .shade {
   position: fixed;
   border-radius: 8px;

@@ -1,7 +1,24 @@
 import { cleanup, render } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { articleBlocks, capture, readingBlocks, readKaraoke } from './page';
-import { avoidWord, restore, snap } from './position';
+import { avoidWord, placeSettings, restore, snap } from './position';
+
+it('anchors settings to the player, flips near the top and uses the side when vertical space runs out', () => {
+  const player = document.createElement('div');
+  const dialog = document.createElement('dialog');
+  dialog.open = true;
+  Object.defineProperties(dialog, { offsetWidth: { value: 256 }, offsetHeight: { value: 460 } });
+  player.getBoundingClientRect = () => new DOMRect(innerWidth - 244, innerHeight - 148, 236, 140);
+  placeSettings(player, dialog);
+  expect(dialog.style.left).toBe(`${innerWidth - 264}px`);
+  expect(dialog.style.top).toBe(`${innerHeight - 618}px`);
+  player.getBoundingClientRect = () => new DOMRect(8, 8, 236, 140);
+  placeSettings(player, dialog);
+  expect(dialog.style.top).toBe('158px');
+  player.getBoundingClientRect = () => new DOMRect(8, innerHeight / 2 - 70, 236, 140);
+  placeSettings(player, dialog);
+  expect(dialog.style.left).toBe('254px');
+});
 
 it('restores the karaoke style and preserves legacy toggle preferences', () => {
   expect(readKaraoke('off')).toBe('Off');
