@@ -908,6 +908,7 @@ export default function App({ close, request, range }: Props) {
             <label>
               Word style
               <select
+                name="highlight"
                 value={highlight}
                 onChange={({ target }) => {
                   const style = highlightStyles[target.selectedIndex];
@@ -916,7 +917,9 @@ export default function App({ close, request, range }: Props) {
                 }}
               >
                 {highlightStyles.map((style) => (
-                  <option key={style}>{style}</option>
+                  <option key={style} data-highlight={style}>
+                    {style}
+                  </option>
                 ))}
               </select>
             </label>
@@ -932,7 +935,9 @@ export default function App({ close, request, range }: Props) {
                 }}
               >
                 {karaokeStyles.map((style) => (
-                  <option key={style}>{style}</option>
+                  <option key={style} data-motion={style} data-fill={highlight === 'Background' ? '' : undefined}>
+                    {style}
+                  </option>
                 ))}
               </select>
             </label>

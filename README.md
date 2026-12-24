@@ -21,6 +21,8 @@ Drag the speed slider from 0.5× to 3× in 0.05× steps. Kokoro changes speed li
 
 In **Settings → Reading**, choose Background, Underline, Bold or Glow for the current word. **Karaoke** offers Glide (default), Firefly, Sound wave, Spotlight and Bouncing ball. Choose Off for static word highlighting. Your choice is saved locally and respects reduced motion. **Focus mode** dims the page around the current paragraph. **Auto-minimize** collapses the player after a few seconds of listening away from the controls. Hover over it to expand. Click outside Settings to dismiss it.
 
+In Chrome 135 or newer, open **Word style** or **Karaoke** to preview each effect on its name before selecting it. Hover or use the arrow keys to try the wave and bounce animations.
+
 **Sleep timer** stops reading 15, 30 or 60 minutes after you set it, including time paused. Choose **End of article** to stop at the current article boundary even if the page appends more content. Choose **Off** to cancel. Timers apply only to the open player.
 
 Kokoro supports play/pause through Chrome's Media Session API. Mac media keys, headset buttons and Control Center depend on which session Chrome and macOS select. Companion supplies only “Companion” as media metadata, not the page title or text.

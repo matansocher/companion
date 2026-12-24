@@ -234,19 +234,23 @@ dialog.settings {
   transform-origin: top left;
   pointer-events: none;
 }
-.karaoke[data-motion='Glide'] span {
+.karaoke[data-motion='Glide'] span,
+option[data-motion='Glide']::before {
   border-bottom: 2px solid var(--accent);
 }
-.karaoke[data-motion='Glide'][data-fill] span {
+.karaoke[data-motion='Glide'][data-fill] span,
+option[data-motion='Glide'][data-fill]::before {
   border-radius: 4px;
   background: color-mix(in srgb, var(--accent) 28%, transparent);
 }
-.karaoke:not([data-motion='Glide']) span::before {
+.karaoke:not([data-motion='Glide']) span::before,
+option[data-motion]:not([data-motion='Off'])::before {
   content: '';
   position: absolute;
   --wash: color-mix(in srgb, var(--accent) 24%, transparent);
 }
-.karaoke[data-motion='Firefly'] span::before {
+.karaoke[data-motion='Firefly'] span::before,
+option[data-motion='Firefly']::before {
   width: 5px;
   height: 5px;
   left: calc(50% - 2.5px);
@@ -257,18 +261,21 @@ dialog.settings {
     0 -3px 12px 3px var(--accent),
     0 -10px 18px 8px var(--wash);
 }
-.karaoke[data-motion='Sound wave'] span::before {
+.karaoke[data-motion='Sound wave'] span::before,
+option[data-motion='Sound wave']::before {
   inset: auto 0 -2px;
   height: 7px;
   background: repeating-linear-gradient(90deg, var(--accent) 0 2px, transparent 2px 4px);
   clip-path: polygon(0 35%, 20% 15%, 35% 39%, 55% 0, 80% 28%, 90% 15%, 100% 40%, 100% 60%, 80% 75%, 55% 100%, 35% 62%, 20% 85%, 0 65%);
 }
-.karaoke[data-motion='Spotlight'] span::before {
+.karaoke[data-motion='Spotlight'] span::before,
+option[data-motion='Spotlight']::before {
   inset: -7px -18px;
   border-radius: 50%;
   background: radial-gradient(ellipse, var(--wash) 20%, color-mix(in srgb, var(--accent) 10%, transparent) 58%, transparent 72%);
 }
-.karaoke[data-motion='Bouncing ball'] span::before {
+.karaoke[data-motion='Bouncing ball'] span::before,
+option[data-motion='Bouncing ball']::before {
   width: 7px;
   height: 7px;
   top: -6px;
@@ -277,10 +284,12 @@ dialog.settings {
   border-radius: 50%;
 }
 @media (prefers-reduced-motion: no-preference) {
-  .karaoke[data-motion='Sound wave'] span::before {
+  .karaoke[data-motion='Sound wave'] span::before,
+  option[data-motion='Sound wave']:is(:hover, :focus-visible)::before {
     animation: wave 110ms ease-in-out 2 alternate-reverse both;
   }
-  .karaoke[data-motion='Bouncing ball'] span::before {
+  .karaoke[data-motion='Bouncing ball'] span::before,
+  option[data-motion='Bouncing ball']:is(:hover, :focus-visible)::before {
     animation: hop 180ms ease-in-out both;
   }
   @keyframes wave {
@@ -305,6 +314,110 @@ dialog select {
   min-width: 0;
   width: 118px;
   cursor: pointer;
+}
+@supports (appearance: base-select) {
+  dialog select,
+  dialog select::picker(select) {
+    appearance: base-select;
+  }
+  dialog select {
+    align-items: center;
+    justify-content: space-between;
+    padding: 5px 8px;
+    border-radius: 9px;
+    gap: 3px;
+  }
+  dialog select:is(:hover, :open, :focus-visible) {
+    border-color: var(--accent);
+  }
+  dialog select::picker-icon {
+    content: '';
+    width: 6px;
+    height: 6px;
+    margin: -3px 2px 0 0;
+    border: solid currentColor;
+    border-width: 0 1.5px 1.5px 0;
+    transform: rotate(45deg);
+  }
+  dialog select:open::picker-icon {
+    transform: translateY(3px) rotate(225deg);
+  }
+  dialog select::picker(select) {
+    width: min(160px, 100vw - 16px);
+    margin-block: 4px;
+    padding: 4px;
+    border: 1px solid var(--rule);
+    border-radius: 13px;
+    background: var(--surface);
+    color: var(--ink);
+    box-shadow: 0 10px 30px #05091645;
+    overscroll-behavior: contain;
+  }
+  dialog option {
+    position: relative;
+    display: grid;
+    grid-template: max-content / max-content;
+    place-content: center;
+    min-height: 34px;
+    padding: 0;
+    border-radius: 8px;
+    color: inherit;
+    cursor: pointer;
+  }
+  dialog option:checked {
+    background: color-mix(in srgb, var(--accent) 9%, var(--surface));
+  }
+  dialog option:is(:hover, :focus-visible) {
+    background: var(--well);
+  }
+  dialog option:focus-visible {
+    outline: 1px solid var(--accent);
+    outline-offset: -1px;
+  }
+  dialog option::checkmark {
+    position: absolute;
+    left: 8px;
+    top: 50%;
+    transform: translateY(-50%);
+    color: var(--ink);
+  }
+  /* The single grid cell fits the label, just like a word's playback rectangle. */
+  dialog option::before {
+    grid-area: 1 / 1 / 2 / 2;
+    pointer-events: none;
+  }
+  option[data-motion] {
+    min-height: 40px;
+  }
+  option[data-motion='Glide']::before {
+    inset: 0 0 -2px;
+  }
+  option[data-highlight='Background'] {
+    color: var(--on-accent);
+    isolation: isolate;
+  }
+  option[data-highlight='Background']::before {
+    content: '';
+    position: absolute;
+    inset: -1px -3px;
+    z-index: -1;
+    border-radius: 4px;
+    background: var(--accent);
+  }
+  option[data-highlight='Underline'] {
+    text-decoration: underline 3px var(--accent);
+    text-underline-offset: 2px;
+  }
+  option[data-highlight='Bold'] {
+    text-shadow:
+      0.6px 0 currentColor,
+      -0.6px 0 currentColor;
+  }
+  option[data-highlight='Glow'] {
+    text-shadow:
+      0 0 3px var(--accent),
+      0 0 7px var(--accent);
+  }
 }
 input[type='checkbox'] {
   width: 15px;
