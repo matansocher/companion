@@ -6,7 +6,7 @@ A Manifest V3 Chrome extension that reads pages aloud with on-device voices and 
 
 Click the Companion toolbar icon on a regular web page to open or close the floating player.
 Drag its header to move it. Release near an edge to snap into place. Companion remembers your relative position across pages and temporarily moves aside if it covers a spoken word. Minimize to keep listening, or close to stop and remove the controls.
-Click a word to start there, hover over a heading or paragraph and click its play button, or focus it with Tab and press Enter.
+Hover over a heading or paragraph to tint its text. A dotted underline shows the exact word where a click will start reading. To read from the beginning, click the paragraph’s play button or focus it with Tab and press Enter.
 Continuous reading prefers a single article or main region and skips common ads, bylines and recommendation blocks. Unusual page layouts can still include unrelated text.
 Automatic reading also skips numeric citations, marked footnotes, preformatted code blocks, emoji and long web addresses. Explicit selections bypass those filters.
 Scroll manually to suspend automatic following, then press the **Follow** crosshair beside the speed

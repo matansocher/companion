@@ -106,24 +106,34 @@ export function capture(target: Range | HTMLElement) {
 
 export type Passage = NonNullable<ReturnType<typeof capture>>;
 
-export function clickedWord(event: MouseEvent, items: HTMLElement[]) {
+function canPoint(event: MouseEvent) {
   const target = event.target;
-  if (!(target instanceof HTMLElement) || event.defaultPrevented || event.detail !== 1 || event.button || event.altKey || event.metaKey || event.ctrlKey || event.shiftKey) return;
+  if (!(target instanceof HTMLElement) || event.defaultPrevented || event.altKey || event.metaKey || event.ctrlKey || event.shiftKey) return;
   if (target.isContentEditable || target.closest(`${skip},a,label,summary,[role="link"],[onclick]`) || !window.getSelection()?.isCollapsed) return;
-  const item = items.find((block) => block.contains(target));
-  if (!item) return;
+  return target;
+}
+
+function pointedWord(event: MouseEvent, passage: Passage) {
   const caret = document.caretPositionFromPoint(event.clientX, event.clientY);
   if (!caret || !(caret.offsetNode instanceof Text)) return;
-  const passage = capture(item);
-  const point = passage?.point(caret.offsetNode, caret.offset);
-  if (!passage || !point) return;
+  const point = passage.point(caret.offsetNode, caret.offset);
+  if (!point) return;
   const line = passage.lines[point.index];
   const word = wordAt(line.text, point.start);
   if (!word) return;
   const range = passage.locate(line.offset + word.start, line.offset + word.end);
   if (range && Array.from(range.getClientRects()).some((r) => event.clientX >= r.left && event.clientX <= r.right && event.clientY >= r.top && event.clientY <= r.bottom)) {
-    return { passage, ...point };
+    return { point, range };
   }
+}
+
+export function clickedWord(event: MouseEvent, items: HTMLElement[]) {
+  if (event.detail !== 1 || event.button) return;
+  const target = canPoint(event);
+  const item = target && items.find((block) => block.contains(target));
+  const passage = item && capture(item);
+  const hit = passage && pointedWord(event, passage);
+  if (hit) return { passage, ...hit.point };
 }
 
 export const highlightStyles = ['Background', 'Underline', 'Bold', 'Glow'] as const;
@@ -134,6 +144,18 @@ export function highlights(player: HTMLElement, marker: HTMLElement) {
   document.adoptedStyleSheets = [...document.adoptedStyleSheets, style];
   const sentence = new Highlight();
   const word = new Highlight();
+  const paragraph = new Highlight();
+  const start = new Highlight();
+  paragraph.priority = -2;
+  start.priority = -1;
+  CSS.highlights.set('companion-preview', paragraph);
+  CSS.highlights.set('companion-start', start);
+  let hovered: Passage | undefined;
+  function clearPreview() {
+    hovered = undefined;
+    paragraph.clear();
+    start.clear();
+  }
   word.priority = 1;
   CSS.highlights.set('companion-line', sentence);
   CSS.highlights.set('companion-word', word);
@@ -183,6 +205,22 @@ export function highlights(player: HTMLElement, marker: HTMLElement) {
   }
   return {
     clear,
+    clearPreview,
+    preview(item: HTMLElement, event: MouseEvent) {
+      if (!canPoint(event)) return clearPreview();
+      if (hovered?.target !== item) {
+        clearPreview();
+        hovered = capture(item);
+        if (!hovered) return;
+        for (const line of hovered.lines) {
+          const range = hovered.locate(line.offset, line.offset + line.text.length);
+          if (range) paragraph.add(range);
+        }
+      }
+      const hit = pointedWord(event, hovered);
+      start.clear();
+      if (hit) start.add(hit.range);
+    },
     follow,
     reposition,
     configure(accent: string, ink: string, mode: HighlightStyle, motion: boolean) {
@@ -195,6 +233,8 @@ export function highlights(player: HTMLElement, marker: HTMLElement) {
         Glow: `text-shadow: 0 0 3px ${accent}, 0 0 7px ${accent};`,
       };
       style.replaceSync(`
+        ::highlight(companion-preview) { background-color: ${accent}1a; }
+        ::highlight(companion-start) { background-color: ${accent}42; text-decoration: underline dotted 2px currentColor; }
         ::highlight(companion-line) { background-color: ${accent}38; }
         ::highlight(companion-word) { ${styles[mode]} }
       `);
@@ -213,6 +253,9 @@ export function highlights(player: HTMLElement, marker: HTMLElement) {
     },
     dispose() {
       clear();
+      clearPreview();
+      CSS.highlights.delete('companion-preview');
+      CSS.highlights.delete('companion-start');
       window.removeEventListener('scroll', reposition, true);
       window.removeEventListener('resize', reposition);
       CSS.highlights.delete('companion-line');

@@ -303,6 +303,7 @@ export default function App({ close, request, range }: Props) {
     const { signal } = events;
     let timer: number | undefined;
     function refresh() {
+      decoration.clearPreview();
       if (timer !== undefined) return;
       timer = window.setTimeout(() => {
         timer = undefined;
@@ -592,7 +593,15 @@ export default function App({ close, request, range }: Props) {
     <div style={themeStyle(colors)}>
       {focusMode && passage && <div aria-hidden="true" className="shade" ref={shade} />}
       <div ref={marker} className="karaoke" hidden aria-hidden="true" />
-      {voice && <ParagraphButtons items={items} active={active} playing={playing} onPlay={(item) => (item === active ? toggle() : start(item))} />}
+      {voice && (
+        <ParagraphButtons
+          items={items}
+          active={active}
+          playing={playing}
+          onPlay={(item) => (item === active ? toggle() : start(item))}
+          onPreview={(item, event) => (item && event && !settings.current?.open ? marks.current?.preview(item, event) : marks.current?.clearPreview())}
+        />
+      )}
       <div
         className="player"
         role="region"
