@@ -84,7 +84,9 @@ export async function localVoices() {
 let port: chrome.runtime.Port | undefined;
 let previewAI = false;
 
-export function speak(text: string, voiceName: string, rate: number, onEvent: (event: chrome.tts.TtsEvent) => void, ahead: string[] = [], pauseMs = 0, source?: string) {
+export type SpeechEvent = chrome.tts.TtsEvent | { type: 'handoff' };
+
+export function speak(text: string, voiceName: string, rate: number, onEvent: (event: SpeechEvent) => void, ahead: string[] = [], pauseMs = 0, source?: string) {
   if (extension) {
     const connection = chrome.runtime.connect({ name: 'companion-speech' });
     port = connection;
@@ -98,8 +100,8 @@ export function speak(text: string, voiceName: string, rate: number, onEvent: (e
       release();
       onEvent({ type: 'interrupted', errorMessage: chrome.runtime.lastError?.message });
     });
-    connection.onMessage.addListener((event: chrome.tts.TtsEvent) => {
-      if (['end', 'error', 'interrupted', 'cancelled'].includes(event.type)) {
+    connection.onMessage.addListener((event: SpeechEvent) => {
+      if (['end', 'error', 'interrupted', 'cancelled', 'handoff'].includes(event.type)) {
         release();
         connection.disconnect();
       }

@@ -526,6 +526,8 @@ kbd,
   margin-top: 3px;
 }
 .entry b {
+  flex: none;
+  text-align: right;
   font-variant-numeric: tabular-nums;
 }
 dialog::backdrop {
@@ -758,9 +760,25 @@ button.paragraph:hover:enabled {
     gap: 3px;
   }
 }
+.player[data-quiet='true']:not(:hover, :focus-within, :has(+ dialog[open]), :has([role='alert'])) {
+  opacity: 0.78;
+}
 @media (prefers-reduced-motion: no-preference) {
   .player {
     animation: open-reader 160ms ease-out;
+    transition: opacity 120ms ease-out;
+  }
+  .player[data-quiet='true']:not(:hover, :focus-within) {
+    transition-duration: 420ms;
+  }
+  .settings-pages > section:not([inert]) {
+    animation: switch-section 150ms ease-out;
+  }
+  @keyframes switch-section {
+    from {
+      opacity: 0.35;
+      transform: translateX(4px);
+    }
   }
   button {
     transition:

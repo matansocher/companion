@@ -27,6 +27,8 @@ In Chrome 135 or newer, open **Highlight style** to preview each effect on its n
 
 Kokoro supports play/pause through Chrome's Media Session API. Mac media keys, headset buttons and Control Center depend on which session Chrome and macOS select. Companion supplies only “Companion” as media metadata, not the page title or text.
 
+While listening, the player fades slightly after 4.5 seconds away from the controls, even with auto-minimize off. Hover or focus it to restore full opacity. Starting playback in another Companion tab pauses the first tab. **Resume** picks up at the highlighted word. A brief checkmark and **Finished** replace the player title at the end of an article.
+
 While the reader is open, hold **Option+Shift** (Alt+Shift) and press **P** to play or pause, **←** to rewind about five seconds, or **↑ / ↓** to change speed. Playback shortcuts leave text fields and editors alone.
 
 In **Settings → Keyboard shortcuts**, choose a playback action. Press **Option+Shift** (Alt+Shift) or **Ctrl+Shift** with a letter, number or arrow, then repeat the combination to test and save it locally. **Esc** cancels, **Remove** disables one action, and **Reset playback shortcuts** restores the four defaults. Companion checks for duplicates and common reserved combinations. A successful test means the reader received the keys, not that another extension or website never uses them.
@@ -39,7 +41,7 @@ Kokoro keeps up to five previous sentences plus the current one in memory for re
 
 Press Play when returning to an unfinished page to resume at the saved word. **Settings → Reading history** shows recent pages and approximate progress by block inside Settings. Use **Back** to return to your previous section. Select the current entry to resume, or open another page and click the Companion toolbar icon there. Use **Clear history** to remove saved entries.
 
-History stays local and records the page title, origin and path, position, progress and timestamp, not the article body or selected text. Pages differing only by query or fragment share an entry. Selections, local files and incognito extension sessions are excluded. The preview uses separate browser storage.
+History stays local and records the page title, origin and path, position, progress, timestamp and cumulative listening time (for example, **33s**, **14m** or **1.3h**), not the article body or selected text. Pauses and voice previews do not count. Pages differing only by query or fragment share an entry. Selections, local files and incognito extension sessions are excluded. The preview uses separate browser storage.
 
 ### Choosing a voice
 

@@ -196,7 +196,7 @@ chrome.runtime.onConnect.addListener((port) => {
       const previous = owner;
       owner = port;
       if (previous) {
-        previous.disconnect();
+        previous.postMessage({ type: 'handoff' });
         stopOwner();
       }
       if (voice === 'Heart' || voice === 'Michael') {

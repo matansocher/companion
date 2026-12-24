@@ -18,9 +18,9 @@ import {
   Square,
   X,
 } from 'lucide-react';
-import { type MouseEvent as ReactMouseEvent, type ReactNode, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
+import { type MouseEvent as ReactMouseEvent, type ReactNode, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import daniel from './daniel.svg';
-import { type Bookmark, forget, pageUrl, readHistory, remember } from './history';
+import { type Bookmark, forget, listeningClock, listeningTime, pageUrl, readHistory, remember } from './history';
 import karen from './karen.svg';
 import { aiVoices } from './kokoro';
 import { animated, articleBlocks, capture, clickedWord, highlights, type HighlightStyle, highlightStyles, type Passage, readHighlight, readingBlocks, selectionRange } from './page';
@@ -28,7 +28,7 @@ import ParagraphButtons from './ParagraphButtons';
 import { move, placeSettings, readAnchor, restore, snap } from './position';
 import { type Bindings, defaults as defaultBindings, playbackAction as matchShortcut, readBindings } from './shortcuts';
 import ShortcutSettings from './ShortcutSettings';
-import { control, extension, hasAI, installAI, localVoices, removeAI, setAIRate, speak, warmAI, wordAt } from './speech';
+import { control, extension, hasAI, installAI, localVoices, removeAI, setAIRate, speak, type SpeechEvent, warmAI, wordAt } from './speech';
 import { type Colors, defaults, foreground, readColors, themeStyle } from './theme';
 
 const speedRange = { min: 0.5, max: 3, step: 0.05 };
@@ -95,6 +95,9 @@ export default function App({ close, request, range }: Props) {
   const [history, setHistory] = useState<Bookmark[]>();
   const [bookmark, setBookmark] = useState<Bookmark>();
   const pending = useRef<Bookmark | undefined>(undefined);
+  const lastSaved = useRef<Bookmark | undefined>(undefined);
+  const [clock] = useState(listeningClock);
+  const [finished, setFinished] = useState(false);
   const [focusMode, setFocusMode] = useState(false);
   const [highlight, setHighlight] = useState<HighlightStyle>('Glide');
   const [sleep, setSleep] = useState<{ value: string; until?: number; last?: HTMLElement }>();
@@ -108,7 +111,7 @@ export default function App({ close, request, range }: Props) {
   const hoverTimer = useRef<number | undefined>(undefined);
   const trail = useRef<{ time: number; reading: Reading }[]>([]);
   const pausedAt = useRef(0);
-  const pendingMacRate = useRef(false);
+  const restartOnResume = useRef(false);
   const [rate, setRate] = useState(1);
   const [draftRate, setDraftRate] = useState<number>();
   const [reading, setReading] = useState<Reading>();
@@ -126,17 +129,20 @@ export default function App({ close, request, range }: Props) {
   const position = active ? flow.indexOf(active) : -1;
   const line = reading && passage?.lines[reading.index];
   const playing = !!reading && !paused;
-  const collapsed = manualCollapse || (idle && minimize && playing && !!passage && !engaged);
+  const quiet = idle && playing && !!passage && !engaged;
+  const collapsed = manualCollapse || (quiet && minimize);
   const speaker = reading?.preview ?? voice;
   const rateForSpeech = useEffectEvent(() => rate);
 
-  function flushBookmark() {
+  const flushBookmark = useCallback(() => {
     const entry = pending.current;
     if (!entry) return;
-    pending.current = undefined;
+    const elapsed = clock.take();
+    if (!elapsed && entry === lastSaved.current) return;
+    lastSaved.current = entry;
     setBookmark(entry);
-    void remember(entry).catch((reason: unknown) => setError(String(reason)));
-  }
+    void remember(entry, elapsed).catch((reason: unknown) => setError(String(reason)));
+  }, [clock]);
 
   useEffect(() => {
     const timer = window.setInterval(flushBookmark, 2000);
@@ -145,13 +151,19 @@ export default function App({ close, request, range }: Props) {
       clearTimeout(hoverTimer.current);
       flushBookmark();
     };
-  }, []);
+  }, [flushBookmark]);
 
   useEffect(() => {
-    if (!playing || engaged || !minimize) return;
+    if (!playing || engaged) return;
     const timer = window.setTimeout(() => setIdle(true), 4500);
     return () => clearTimeout(timer);
-  }, [playing, engaged, minimize]);
+  }, [playing, engaged]);
+
+  useEffect(() => {
+    if (!finished) return;
+    const timer = window.setTimeout(() => setFinished(false), 3000);
+    return () => clearTimeout(timer);
+  }, [finished]);
 
   useEffect(() => {
     const mask = shade.current;
@@ -182,8 +194,11 @@ export default function App({ close, request, range }: Props) {
   }
 
   function stop(message = '') {
+    clock.end();
     flushBookmark();
-    pendingMacRate.current = false;
+    pending.current = undefined;
+    restartOnResume.current = false;
+    setFinished(false);
     setSelectionBlock(undefined);
     trail.current = [];
     setIdle(false);
@@ -239,9 +254,11 @@ export default function App({ close, request, range }: Props) {
     if (!next) {
       const elapsed = performance.now() - pausedAt.current;
       for (const point of trail.current) point.time += elapsed;
-      if (pendingMacRate.current) return continueMac();
+      if (restartOnResume.current) return continueFromWord();
+      clock.resume();
     } else {
       pausedAt.current = performance.now();
+      clock.pause();
       flushBookmark();
     }
     setIdle(false);
@@ -250,7 +267,7 @@ export default function App({ close, request, range }: Props) {
   const mediaPause = useEffectEvent(syncPause);
   function toggle() {
     if (reading) {
-      if (!paused || !pendingMacRate.current) control(paused ? 'resume' : 'pause');
+      if (!paused || !restartOnResume.current) control(paused ? 'resume' : 'pause');
       syncPause(!paused);
     } else if (!selection && bookmark && bookmark.percent < 100 && bookmark.url === pageUrl()) {
       resume(bookmark);
@@ -485,6 +502,7 @@ export default function App({ close, request, range }: Props) {
         if (entry && entry.url === pageUrl()) pending.current = { ...entry, percent: 100 };
       }
       stop();
+      if (active) setFinished(true);
     }
   });
   const followWord = useEffectEvent((start: number, end: number) => {
@@ -499,6 +517,7 @@ export default function App({ close, request, range }: Props) {
     if (points.length > 300) points.shift();
     const url = pageUrl();
     if (!url || flow !== article || position < 0) return;
+    if (!paused) clock.word();
     const fraction = (reading.index + end / line.text.length) / passage.lines.length;
     const percent = Math.min(99, Math.round(((position + fraction) / article.length) * 100));
     pending.current = { url, title: document.title.slice(0, 160) || location.hostname, block: position, index: reading.index, start, length: line.text.length, percent, updated: Date.now() };
@@ -540,8 +559,14 @@ export default function App({ close, request, range }: Props) {
     }
   });
   const playbackError = useEffectEvent((message: string) => stop(message));
+  const handoff = useEffectEvent(() => {
+    if (!passage) return stop();
+    restartOnResume.current = true;
+    syncPause(true);
+  });
   useEffect(() => {
     if (!reading || !speaker) return;
+    restartOnResume.current = false;
     let live = true;
     let heard = false;
     const offset = reading.start ?? 0;
@@ -551,8 +576,13 @@ export default function App({ close, request, range }: Props) {
       else progress.current.value = reading.index / (passage?.lines.length ?? 1);
     }
     marks.current?.clear();
-    const onEvent = (event: chrome.tts.TtsEvent) => {
+    const onEvent = (event: SpeechEvent) => {
       if (!live) return;
+      if (event.type === 'handoff') {
+        live = false;
+        clock.end();
+        return handoff();
+      }
       if (event.type === 'pause' || event.type === 'resume') return mediaPause(event.type === 'pause');
       if (event.type === 'word' && event.charIndex !== undefined) {
         const cue = aiVoices.includes(speaker) && event.length ? { start: event.charIndex, end: event.charIndex + event.length } : wordAt(text, event.charIndex, event.length);
@@ -567,6 +597,7 @@ export default function App({ close, request, range }: Props) {
         }
       } else if (event.type === 'end') {
         live = false;
+        clock.end();
         if (!heard && /[a-z]/i.test(text)) playbackError('No word timing. Try the other voice.');
         else advance();
       } else if (['error', 'cancelled', 'interrupted'].includes(event.type)) {
@@ -578,14 +609,15 @@ export default function App({ close, request, range }: Props) {
     const speed = rateForSpeech();
     const cancel = speak(text, speaker, speed, onEvent, upcoming(speed), pauseAfter(), offset ? line?.text : undefined);
     return () => {
+      clock.end();
       if (!live) return;
       live = false;
       cancel?.();
     };
-  }, [reading, line, passage, speaker]);
+  }, [reading, line, passage, speaker, clock]);
 
   function restart() {
-    pendingMacRate.current = false;
+    restartOnResume.current = false;
     setPaused(false);
     if (reading) setReading({ ...reading, start: 0 });
   }
@@ -600,8 +632,8 @@ export default function App({ close, request, range }: Props) {
       setReading({ index: 0 });
     }
   }
-  function continueMac() {
-    pendingMacRate.current = false;
+  function continueFromWord() {
+    restartOnResume.current = false;
     if (!reading) return;
     const last = trail.current.at(-1)?.reading;
     setReading(last?.passage === passage && last?.index === reading.index ? { ...last } : { ...reading });
@@ -613,8 +645,8 @@ export default function App({ close, request, range }: Props) {
     setRate(speed);
     save('speed', speed);
     if (aiVoices.includes(speaker)) setAIRate(speed, lookAhead(speed));
-    else if (paused) pendingMacRate.current = true;
-    else continueMac();
+    else if (paused) restartOnResume.current = true;
+    else continueFromWord();
   }
   function changeColors(next: Colors) {
     setColors(next);
@@ -689,6 +721,7 @@ export default function App({ close, request, range }: Props) {
     setHistoryError('');
     try {
       await forget(history ?? []);
+      clock.take();
       pending.current = undefined;
       setHistory([]);
       setBookmark(undefined);
@@ -737,6 +770,7 @@ export default function App({ close, request, range }: Props) {
       )}
       <div
         className="player"
+        data-quiet={quiet}
         role="region"
         aria-label="Companion reader"
         ref={panel}
@@ -782,9 +816,9 @@ export default function App({ close, request, range }: Props) {
             }}
           >
             <GripVertical size={15} />
-            <AudioLines className="waveform" size={17} />
+            {finished ? <Check className="waveform" size={17} /> : <AudioLines className="waveform" size={17} />}
             {playing && aiVoices.includes(speaker) && <LoaderCircle className="preparing" size={17} role="status" aria-label="Preparing speech" />}
-            <strong>Companion</strong>
+            <strong role="status">{finished ? 'Finished' : 'Companion'}</strong>
           </div>
           {collapsed && (
             <button className="primary" aria-label={action} onClick={toggle} disabled={!voice || (!reading && !selection && !items.length)}>
@@ -1019,7 +1053,9 @@ export default function App({ close, request, range }: Props) {
                       {entry.title}
                       <small>{new URL(entry.url).hostname}</small>
                     </span>
-                    <b>{entry.percent}%</b>
+                    <b>
+                      {entry.percent}%{entry.listenedMs !== undefined && <small title="Time read">{listeningTime(entry.listenedMs)}</small>}
+                    </b>
                   </>
                 );
                 if (entry.url !== pageUrl())

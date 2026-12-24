@@ -140,7 +140,7 @@ test('closing an old bubble cannot stop the new tab or deliver stale word events
   first.onDisconnect.emit();
   spoken[0].onEvent({ type: 'word', charIndex: 3 });
   spoken[1].onEvent({ type: 'word', charIndex: 0 });
-  assert.deepEqual(events, [{ type: 'word', charIndex: 0 }]);
+  assert.deepEqual(events, [{ type: 'handoff' }, { type: 'word', charIndex: 0 }]);
   assert.equal(stops, 1);
   second.onDisconnect.emit();
   assert.equal(stops, 2);
