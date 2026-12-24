@@ -1,9 +1,6 @@
 .sample ~ * .karaoke {
   display: none;
 }
-.sample[data-motion='Off'] span {
-  background: color-mix(in srgb, var(--accent) 28%, transparent);
-}
 :host {
   --surface: light-dark(#fff, #101726);
   --well: light-dark(#eef1f6, #202b3e);

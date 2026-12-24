@@ -23,20 +23,7 @@ import daniel from './daniel.svg';
 import { type Bookmark, forget, pageUrl, readHistory, remember } from './history';
 import karen from './karen.svg';
 import { aiVoices } from './kokoro';
-import {
-  articleBlocks,
-  capture,
-  clickedWord,
-  highlights,
-  type HighlightStyle,
-  highlightStyles,
-  type KaraokeStyle,
-  karaokeStyles,
-  type Passage,
-  readingBlocks,
-  readKaraoke,
-  selectionRange,
-} from './page';
+import { animated, articleBlocks, capture, clickedWord, highlights, type HighlightStyle, highlightStyles, type Passage, readHighlight, readingBlocks, selectionRange } from './page';
 import ParagraphButtons from './ParagraphButtons';
 import { move, placeSettings, readAnchor, restore, snap } from './position';
 import { type Bindings, defaults as defaultBindings, playbackAction as matchShortcut, readBindings } from './shortcuts';
@@ -109,8 +96,7 @@ export default function App({ close, request, range }: Props) {
   const [bookmark, setBookmark] = useState<Bookmark>();
   const pending = useRef<Bookmark | undefined>(undefined);
   const [focusMode, setFocusMode] = useState(false);
-  const [karaoke, setKaraoke] = useState<KaraokeStyle>('Glide');
-  const [highlight, setHighlight] = useState<HighlightStyle>('Background');
+  const [highlight, setHighlight] = useState<HighlightStyle>('Glide');
   const [sleep, setSleep] = useState<{ value: string; until?: number; last?: HTMLElement }>();
   const marker = useRef<HTMLDivElement>(null);
   const anchor = useRef<ReturnType<typeof readAnchor>>(undefined);
@@ -288,7 +274,7 @@ export default function App({ close, request, range }: Props) {
       try {
         const [installed, ready] = await Promise.all([localVoices(), hasAI()]);
         const preferences: Record<string, unknown> = extension
-          ? await chrome.storage.local.get(['voice', 'speed', 'background', 'accent', 'focusMode', 'minimize', 'karaoke', 'highlight', 'playerAnchor'])
+          ? await chrome.storage.local.get(['voice', 'speed', 'background', 'accent', 'focusMode', 'minimize', 'highlightStyle', 'karaoke', 'highlight', 'playerAnchor'])
           : localStorage;
         if (!mounted) return;
         const available = ['Karen', 'Daniel'].filter((name) => installed.includes(name));
@@ -298,8 +284,7 @@ export default function App({ close, request, range }: Props) {
         setVoice(preferredVoice.current ?? available[0] ?? '');
         setColors(readColors(preferences.background, preferences.accent));
         setFocusMode(preferences.focusMode === 'on');
-        setKaraoke(readKaraoke(preferences.karaoke));
-        setHighlight(highlightStyles.find((style) => style === preferences.highlight) ?? 'Background');
+        setHighlight(readHighlight(preferences));
         anchor.current = readAnchor(preferences.playerAnchor);
         if (panel.current && !drag.current) restore(panel.current, anchor.current);
         setMinimize(preferences.minimize !== 'off');
@@ -483,8 +468,8 @@ export default function App({ close, request, range }: Props) {
   }, []);
 
   useEffect(() => {
-    marks.current?.configure(colors.accent, foreground(colors.accent), highlight, karaoke);
-  }, [colors.accent, highlight, karaoke]);
+    marks.current?.configure(colors.accent, foreground(colors.accent), highlight);
+  }, [colors.accent, highlight]);
 
   const advance = useEffectEvent(() => {
     if (reading && passage && reading.index + 1 < passage.lines.length) {
@@ -966,7 +951,7 @@ export default function App({ close, request, range }: Props) {
                 <option value="article">End of article</option>
               </select>
             </ReadingOption>
-            <ReadingOption id="highlight" label="Word style" hint="Choose how the current word is highlighted as you listen.">
+            <ReadingOption id="highlight" label="Highlight style" hint="Choose a moving marker or a static highlight for the word being read.">
               <select
                 id="highlight"
                 name="highlight"
@@ -974,29 +959,11 @@ export default function App({ close, request, range }: Props) {
                 onChange={({ target }) => {
                   const style = highlightStyles[target.selectedIndex];
                   setHighlight(style);
-                  save('highlight', style);
+                  save('highlightStyle', style);
                 }}
               >
                 {highlightStyles.map((style) => (
-                  <option key={style} data-highlight={style}>
-                    {style}
-                  </option>
-                ))}
-              </select>
-            </ReadingOption>
-            <ReadingOption id="karaoke" label="Karaoke" hint="Choose how the highlight moves from word to word.">
-              <select
-                id="karaoke"
-                name="karaoke"
-                value={karaoke}
-                onChange={({ target }) => {
-                  const style = karaokeStyles[target.selectedIndex];
-                  setKaraoke(style);
-                  save('karaoke', style === 'Off' ? 'off' : style);
-                }}
-              >
-                {karaokeStyles.map((style) => (
-                  <option key={style} data-motion={style} data-fill={highlight === 'Background' ? '' : undefined}>
+                  <option key={style} data-highlight={style} data-motion={animated(style) ? style : undefined}>
                     {style}
                   </option>
                 ))}

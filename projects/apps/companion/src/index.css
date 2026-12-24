@@ -247,14 +247,11 @@ dialog.settings {
 .karaoke[data-motion='Glide'] span,
 option[data-motion='Glide']::before {
   border-bottom: 2px solid var(--accent);
-}
-.karaoke[data-motion='Glide'][data-fill] span,
-option[data-motion='Glide'][data-fill]::before {
   border-radius: 4px;
   background: color-mix(in srgb, var(--accent) 28%, transparent);
 }
 .karaoke:not([data-motion='Glide']) span::before,
-option[data-motion]:not([data-motion='Off'])::before {
+option[data-motion]::before {
   content: '';
   position: absolute;
   --wash: color-mix(in srgb, var(--accent) 24%, transparent);
@@ -333,9 +330,10 @@ dialog select {
   align-items: center;
 }
 .reading-option label {
-  flex: none;
+  flex: 0 1 auto;
 }
 .reading-picker {
+  flex-shrink: 0;
   position: relative;
   margin-left: auto;
   min-width: 0;

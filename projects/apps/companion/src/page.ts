@@ -136,14 +136,30 @@ export function clickedWord(event: MouseEvent, items: HTMLElement[]) {
   if (hit) return { passage, ...hit.point };
 }
 
-export const highlightStyles = ['Background', 'Underline', 'Bold', 'Glow'] as const;
+const animatedStyles = ['Glide', 'Firefly', 'Sound wave', 'Spotlight', 'Bouncing ball'] as const;
+const staticStyles = ['Background', 'Underline', 'Bold', 'Glow'] as const;
+export const highlightStyles = [...animatedStyles, ...staticStyles] as const;
 export type HighlightStyle = (typeof highlightStyles)[number];
-export const karaokeStyles = ['Glide', 'Firefly', 'Sound wave', 'Spotlight', 'Bouncing ball', 'Off'] as const;
-export type KaraokeStyle = (typeof karaokeStyles)[number];
 
-export function readKaraoke(value: unknown): KaraokeStyle {
-  if (value === 'off') return 'Off';
-  return karaokeStyles.find((style) => style === value) ?? 'Glide';
+export function animated(style: HighlightStyle): style is (typeof animatedStyles)[number] {
+  return animatedStyles.some((name) => name === style);
+}
+
+export function readHighlight({ highlightStyle, karaoke, highlight }: { highlightStyle?: unknown; karaoke?: unknown; highlight?: unknown }): HighlightStyle {
+  const saved = highlightStyles.find((name) => name === highlightStyle);
+  if (saved) return saved;
+  if (karaoke === 'off' || karaoke === 'Off') return staticStyles.find((name) => name === highlight) ?? 'Background';
+  return animatedStyles.find((name) => name === karaoke) ?? 'Glide';
+}
+
+export function wordRule(style: HighlightStyle, accent: string, ink: string) {
+  if (animated(style)) return '';
+  return {
+    Background: `background-color: ${accent}; color: ${ink};`,
+    Underline: `text-decoration: underline 3px ${accent};`,
+    Bold: 'text-shadow: 0.6px 0 currentColor, -0.6px 0 currentColor;',
+    Glow: `text-shadow: 0 0 3px ${accent}, 0 0 7px ${accent};`,
+  }[style];
 }
 
 export function restartAccent(marker: HTMLElement) {
@@ -317,27 +333,21 @@ export function highlights(player: HTMLElement, marker: HTMLElement) {
     },
     follow,
     reposition,
-    configure(accent: string, ink: string, mode: HighlightStyle, effect: KaraokeStyle) {
+    configure(accent: string, ink: string, mode: HighlightStyle) {
       animation?.cancel();
       removeOutgoing();
-      karaoke = effect !== 'Off';
+      karaoke = animated(mode);
       for (const layer of [marker, previewMarker]) {
-        layer.dataset.motion = effect;
-        layer.toggleAttribute('data-fill', mode === 'Background');
+        layer.dataset.motion = mode;
       }
       marker.hidden = !karaoke || !current;
-      const styles = {
-        Background: karaoke ? '' : `background-color: ${accent}; color: ${ink};`,
-        Underline: karaoke ? '' : `text-decoration: underline 3px ${accent};`,
-        Bold: 'text-shadow: 0.6px 0 currentColor, -0.6px 0 currentColor;',
-        Glow: `text-shadow: 0 0 3px ${accent}, 0 0 7px ${accent};`,
-      };
+      const rule = wordRule(mode, accent, ink);
       style.replaceSync(`
         [data-companion-word-pointer] { cursor: pointer !important; }
         ::highlight(companion-preview) { background-color: ${accent}1a; }
-        ::highlight(companion-start) { ${styles[mode]} }
+        ::highlight(companion-start) { ${rule} }
         ::highlight(companion-line) { background-color: ${accent}38; }
-        ::highlight(companion-word) { ${styles[mode]} }
+        ::highlight(companion-word) { ${rule} }
       `);
       align();
       showPreview(previewRange);

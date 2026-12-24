@@ -1,6 +1,6 @@
 import { cleanup, render } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
-import { articleBlocks, capture, readingBlocks, readKaraoke } from './page';
+import { articleBlocks, capture, readHighlight, readingBlocks } from './page';
 import { avoidWord, placeSettings, restore, snap } from './position';
 
 it('anchors settings to the player, flips near the top and uses the side when vertical space runs out', () => {
@@ -20,11 +20,13 @@ it('anchors settings to the player, flips near the top and uses the side when ve
   expect(dialog.style.left).toBe('244px');
 });
 
-it('restores the karaoke style and preserves legacy toggle preferences', () => {
-  expect(readKaraoke('off')).toBe('Off');
-  expect(readKaraoke('on')).toBe('Glide');
-  expect(readKaraoke('Sound wave')).toBe('Sound wave');
-  expect(readKaraoke('unknown')).toBe('Glide');
+it('restores one highlight style, using the previous word style when karaoke was off', () => {
+  expect(readHighlight({ karaoke: 'off', highlight: 'Glow' })).toBe('Glow');
+  expect(readHighlight({ karaoke: 'Off' })).toBe('Background');
+  expect(readHighlight({ karaoke: 'on' })).toBe('Glide');
+  expect(readHighlight({ karaoke: 'Sound wave', highlight: 'Bold' })).toBe('Sound wave');
+  expect(readHighlight({ highlightStyle: 'Underline', karaoke: 'Firefly' })).toBe('Underline');
+  expect(readHighlight({ highlightStyle: 'unknown' })).toBe('Glide');
 });
 
 it('snaps to a corner, moves away from speech and restores the chosen corner', () => {

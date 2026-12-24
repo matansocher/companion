@@ -1,5 +1,5 @@
 import { close, open } from './main';
-import { karaokeStyles, readKaraoke, restartAccent } from './page';
+import { animated, highlightStyles, readHighlight, restartAccent, wordRule } from './page';
 import styles from './preview-player.css?inline';
 
 const sheet = new CSSStyleSheet();
@@ -15,10 +15,9 @@ function showPlayer() {
   if (!shadow.adoptedStyleSheets.includes(sheet)) {
     shadow.adoptedStyleSheets.push(sheet);
     shadow.addEventListener('change', (event) => {
-      if (event.target instanceof HTMLSelectElement && event.target.name === 'karaoke') {
+      if (event.target instanceof HTMLSelectElement && event.target.name === 'highlight') {
         motion.value = event.target.value;
-        const marker = shadow.querySelector<HTMLElement>('.sample');
-        if (marker) marker.dataset.motion = motion.value;
+        refreshSample?.();
       }
     });
   }
@@ -32,14 +31,14 @@ function toggleTheme() {
 
 const motion = document.querySelector<HTMLSelectElement>('#motion')!;
 const sample = document.querySelector<HTMLButtonElement>('#sample')!;
-motion.replaceChildren(...karaokeStyles.map((name) => new Option(name, name)));
-motion.value = readKaraoke(localStorage.getItem('karaoke'));
+motion.replaceChildren(...highlightStyles.map((name) => new Option(name, name)));
+motion.value = readHighlight({ highlightStyle: localStorage.highlightStyle, karaoke: localStorage.karaoke, highlight: localStorage.highlight });
 
 function changeMotion(index: number) {
-  motion.selectedIndex = (index + karaokeStyles.length) % karaokeStyles.length;
+  motion.selectedIndex = (index + highlightStyles.length) % highlightStyles.length;
   const shadow = showPlayer();
   requestAnimationFrame(() => {
-    const setting = shadow?.querySelector<HTMLSelectElement>('select[name="karaoke"]');
+    const setting = shadow?.querySelector<HTMLSelectElement>('select[name="highlight"]');
     if (!setting) return;
     setting.value = motion.value;
     setting.dispatchEvent(new Event('change', { bubbles: true }));
@@ -47,6 +46,7 @@ function changeMotion(index: number) {
 }
 
 let stopSample: (() => void) | undefined;
+let refreshSample: (() => void) | undefined;
 function previewMotion() {
   if (stopSample) return stopSample();
   const shadow = showPlayer();
@@ -65,18 +65,32 @@ function previewMotion() {
   }
   const marker = document.createElement('div');
   marker.className = 'karaoke sample';
-  marker.dataset.motion = motion.value;
-  marker.setAttribute('data-fill', '');
   marker.setAttribute('aria-hidden', 'true');
   const span = marker.appendChild(document.createElement('span'));
   shadow.prepend(marker);
+  const highlight = new Highlight();
+  const rules = new CSSStyleSheet();
+  CSS.highlights.set('companion-sample', highlight);
+  document.adoptedStyleSheets.push(rules);
   let timer: number;
   let index = 0;
+  refreshSample = () => {
+    const style = highlightStyles[motion.selectedIndex];
+    marker.dataset.motion = style;
+    marker.hidden = !animated(style);
+    rules.replaceSync(`::highlight(companion-sample) { ${wordRule(style, 'var(--selected)', 'var(--paper)')} }`);
+    position(false);
+  };
   function position(animate: boolean) {
+    highlight.clear();
+    if (marker.hidden) {
+      highlight.add(words[index]);
+      return;
+    }
     const rect = words[index].getBoundingClientRect();
     const previous = span.getBoundingClientRect();
     span.style.cssText = `left:${rect.left}px;top:${rect.top}px;width:${rect.width}px;height:${rect.height + 2}px`;
-    if (animate && motion.value !== 'Off' && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    if (animate && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
       restartAccent(marker);
       const sameLine = previous.width && Math.abs(previous.top - rect.top) < rect.height / 2;
       const from = sameLine ? { transform: `translateX(${previous.left - rect.left}px) scaleX(${previous.width / rect.width})` } : { opacity: 0 };
@@ -100,6 +114,9 @@ function previewMotion() {
     session.abort();
     observer.disconnect();
     marker.remove();
+    CSS.highlights.delete('companion-sample');
+    document.adoptedStyleSheets = document.adoptedStyleSheets.filter((sheet) => sheet !== rules);
+    refreshSample = undefined;
     sample.textContent = 'Silent preview';
     sample.setAttribute('aria-pressed', 'false');
     stopSample = undefined;
@@ -117,6 +134,7 @@ function previewMotion() {
   );
   window.addEventListener('resize', () => position(false), { signal: session.signal });
   window.addEventListener('scroll', () => position(false), { signal: session.signal });
+  refreshSample();
   step();
 }
 

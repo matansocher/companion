@@ -19,9 +19,9 @@ to preview it while idle or click to select it. Under **Player**, adjust auto-mi
 also highlights the current word. **Reset colors** restores navy and yellow.
 Drag the speed slider from 0.5× to 3× in 0.05× steps. Kokoro changes speed live; Mac voices restart at the current word. Changing voices restarts the sentence.
 
-In **Settings → Reading**, choose Background, Underline, Bold or Glow for the current word. **Karaoke** offers Glide (default), Firefly, Sound wave, Spotlight and Bouncing ball. Choose Off for static word highlighting. Your choice is saved locally and respects reduced motion. **Focus mode** dims the page around the current paragraph. **Auto-minimize** collapses the player after a few seconds of listening away from the controls. Hover over it to expand. Click outside Settings to dismiss it.
+In **Settings → Reading → Highlight style**, choose a moving marker (Glide, Firefly, Sound wave, Spotlight or Bouncing ball) or a static effect (Background, Underline, Bold or Glow). Glide is the default. Companion keeps your previous Karaoke choice unless it was off, in which case it keeps your Word style. Your choice is saved locally and respects reduced motion. **Focus mode** dims the page around the current paragraph. **Auto-minimize** collapses the player after a few seconds of listening away from the controls. Hover over it to expand. Click outside Settings to dismiss it.
 
-In Chrome 135 or newer, open **Word style** or **Karaoke** to preview each effect on its name before selecting it. Hover or use the arrow keys to try the wave and bounce animations.
+In Chrome 135 or newer, open **Highlight style** to preview each effect on its name before selecting it. Hover or use the arrow keys to try the wave and bounce animations.
 
 **Sleep timer** stops reading 15, 30 or 60 minutes after you set it, including time paused. Choose **End of article** to stop at the current article boundary even if the page appends more content. Choose **Off** to cancel. Timers apply only to the open player.
 
@@ -95,7 +95,7 @@ npm run dev:api   # run the API at http://localhost:3000
 
 After a rebuild, reload the extension in `chrome://extensions`, refresh the page and reopen the reader.
 
-`npm run dev:ui` opens a sample article using Kokoro or the browser's Web Speech API. Try the player and **Settings** in dark or light mode. Use **Karaoke** to compare the five styles during playback or run **Silent preview** without a voice. Use the unpacked extension to test Chrome TTS, toolbar injection and shortcuts.
+`npm run dev:ui` opens a sample article using Kokoro or the browser's Web Speech API. Try the player and **Settings** in dark or light mode. Use **Highlight style** to compare the nine styles during playback or run **Silent preview** without a voice. Use the unpacked extension to test Chrome TTS, toolbar injection and shortcuts.
 
 ## Scripts
 
