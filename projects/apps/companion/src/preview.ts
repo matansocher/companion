@@ -120,15 +120,6 @@ function previewMotion() {
   step();
 }
 
-function previewSettings() {
-  stopSample?.();
-  const shadow = showPlayer();
-  requestAnimationFrame(() => {
-    shadow?.querySelector<HTMLButtonElement>('[aria-label="Expand"]')?.click();
-    requestAnimationFrame(() => shadow?.querySelector<HTMLButtonElement>('[aria-label="Settings"]')?.click());
-  });
-}
-document.querySelector('#try-settings')?.addEventListener('click', previewSettings, { signal });
 sample.addEventListener('click', previewMotion, { signal });
 motion.addEventListener('change', () => changeMotion(motion.selectedIndex), { signal });
 document.querySelector('#previous-motion')?.addEventListener('click', () => changeMotion(motion.selectedIndex - 1), { signal });

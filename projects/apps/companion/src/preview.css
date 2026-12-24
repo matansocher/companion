@@ -83,15 +83,10 @@ select:focus-visible {
 select {
   border-radius: 0;
 }
-#try-settings {
-  background: var(--ink);
-  color: var(--paper);
-}
 .motion-tools {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  width: 100%;
   gap: 8px;
 }
 .motion-tools label,
@@ -157,6 +152,7 @@ aside {
 }
 @media (max-width: 560px) {
   .motion-tools {
+    width: 100%;
     gap: 6px;
   }
   .motion-tools label {
