@@ -1,4 +1,4 @@
-import { AudioLines, Check, ChevronDown, ChevronUp, Crosshair, GripVertical, History, Pause, Play, RotateCcw, Settings, Square, X } from 'lucide-react';
+import { ArrowLeft, AudioLines, Check, ChevronDown, ChevronUp, Crosshair, GripVertical, History, Keyboard, Pause, Play, RotateCcw, Settings, Square, X } from 'lucide-react';
 import { type MouseEvent as ReactMouseEvent, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import daniel from './daniel.svg';
 import { type Bookmark, forget, pageUrl, readHistory, remember } from './history';
@@ -48,6 +48,8 @@ export default function App({ close, request, range }: Props) {
   const [colors, setColors] = useState(defaults);
   const settings = useRef<HTMLDialogElement>(null);
   const [section, setSection] = useState<(typeof settingsSections)[number]>('Voice');
+  const [shortcuts, setShortcuts] = useState(false);
+  const activeSection = shortcuts ? 'Shortcuts' : section;
   const historyDialog = useRef<HTMLDialogElement>(null);
   const [history, setHistory] = useState<Bookmark[]>();
   const [bookmark, setBookmark] = useState<Bookmark>();
@@ -760,7 +762,18 @@ export default function App({ close, request, range }: Props) {
         </div>
         {message && <div role="alert">{message}</div>}
       </div>
-      <dialog className="settings" ref={settings} closedby="any" onClick={dismissBackdrop} aria-labelledby="settings-title" onClose={cancelPreview} onKeyDown={(event) => event.stopPropagation()}>
+      <dialog
+        className="settings"
+        ref={settings}
+        closedby="any"
+        onClick={dismissBackdrop}
+        aria-labelledby="settings-title"
+        onClose={() => {
+          cancelPreview();
+          setShortcuts(false);
+        }}
+        onKeyDown={(event) => event.stopPropagation()}
+      >
         <div className="settings-title">
           <strong id="settings-title">Settings</strong>
           <button title="Close settings" aria-label="Close settings" onClick={() => settings.current?.close()}>
@@ -771,9 +784,10 @@ export default function App({ close, request, range }: Props) {
           {settingsSections.map((name) => (
             <button
               key={name}
-              aria-pressed={section === name}
+              aria-pressed={activeSection === name}
               onClick={() => {
                 cancelPreview();
+                setShortcuts(false);
                 setSection(name);
               }}
             >
@@ -782,7 +796,7 @@ export default function App({ close, request, range }: Props) {
           ))}
         </div>
         <div className="settings-pages">
-          <section inert={section !== 'Voice'} aria-label="Voices">
+          <section inert={activeSection !== 'Voice'} aria-label="Voices">
             {!voices && 'Loading voices…'}
             {['Mac voices', 'Kokoro AI'].map((group) => {
               const names = voices?.filter((name) => aiVoices.includes(name) === (group === 'Kokoro AI'));
@@ -830,7 +844,7 @@ export default function App({ close, request, range }: Props) {
               </div>
             )}
           </section>
-          <section inert={section !== 'Reading'} aria-label="Reading">
+          <section inert={activeSection !== 'Reading'} aria-label="Reading">
             <label>
               Sleep timer
               <select
@@ -894,7 +908,7 @@ export default function App({ close, request, range }: Props) {
             </label>
             <p>Focus mode dims the page around the current paragraph.</p>
           </section>
-          <section inert={section !== 'Player'} aria-label="Player">
+          <section inert={activeSection !== 'Player'} aria-label="Player">
             <label>
               Auto-minimize
               <input
@@ -917,24 +931,36 @@ export default function App({ close, request, range }: Props) {
               Reset colors
             </button>
           </section>
+          <section id="shortcuts" inert={!shortcuts} aria-labelledby="shortcuts-title">
+            <strong id="shortcuts-title">Keyboard shortcuts</strong>
+            <div>
+              Play or pause <kbd>⌥ ⇧ P</kbd>
+            </div>
+            <div>
+              Back 5 seconds <kbd>⌥ ⇧ ←</kbd>
+            </div>
+            <div>
+              Speed <kbd>⌥ ⇧ ↑ / ↓</kbd>
+            </div>
+          </section>
         </div>
         {voiceError && <div role="alert">{voiceError}</div>}
-        <button className="history-open" aria-haspopup="dialog" onClick={() => void showHistory()}>
+        <button className="settings-action" aria-haspopup="dialog" onClick={() => void showHistory()}>
           <History />
           Reading history
         </button>
-        <details>
-          <summary>Keyboard shortcuts</summary>
-          <div>
-            Play or pause <kbd>⌥ ⇧ P</kbd>
-          </div>
-          <div>
-            Back 5 seconds <kbd>⌥ ⇧ ←</kbd>
-          </div>
-          <div>
-            Speed <kbd>⌥ ⇧ ↑ / ↓</kbd>
-          </div>
-        </details>
+        <button
+          className="settings-action"
+          aria-expanded={shortcuts}
+          aria-controls="shortcuts"
+          onClick={() => {
+            cancelPreview();
+            setShortcuts(!shortcuts);
+          }}
+        >
+          {shortcuts ? <ArrowLeft /> : <Keyboard />}
+          {shortcuts ? `Back to ${section}` : 'Keyboard shortcuts'}
+        </button>
       </dialog>
       <dialog
         className="history"

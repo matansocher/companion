@@ -313,24 +313,22 @@ input[type='checkbox'] {
   accent-color: var(--accent);
   cursor: pointer;
 }
-.history-open,
-details,
+.settings-action,
 .entry {
   border-top: 1px solid var(--rule);
   border-radius: 0;
   width: 100%;
   text-align: left;
 }
-.history-open {
+.settings-action {
   height: 34px;
   justify-content: start;
   gap: 8px;
 }
-summary {
-  padding: 8px 0;
-  cursor: pointer;
+#shortcuts div {
+  margin-top: 14px;
 }
-details div,
+#shortcuts div,
 .entry {
   display: flex;
   align-items: center;
@@ -396,14 +394,20 @@ dialog label {
   font-weight: 700;
   box-shadow: inset 0 -2px var(--accent);
 }
+.settings[open] {
+  display: grid;
+  grid-template-rows: auto auto minmax(64px, 1fr);
+}
 /* Overlap the pages so switching sections never moves the fold or navigation. */
 .settings-pages {
   display: grid;
+  min-height: 0;
   margin-bottom: 10px;
 }
 .settings-pages section {
   grid-area: 1 / 1;
   min-width: 0;
+  overflow-y: auto;
 }
 .settings-pages [inert] {
   visibility: hidden;
