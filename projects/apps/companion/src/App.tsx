@@ -22,6 +22,7 @@ import { type MouseEvent as ReactMouseEvent, type ReactNode, useCallback, useEff
 import daniel from './daniel.svg';
 import { type Bookmark, forget, listeningClock, listeningTime, pageUrl, readHistory, remember } from './history';
 import karen from './karen.svg';
+import Moonbeam from './Moonbeam';
 import { aiVoices } from './kokoro';
 import { animated, articleBlocks, capture, clickedWord, highlights, type HighlightStyle, highlightStyles, type Passage, readHighlight, readingBlocks, selectionRange } from './page';
 import ParagraphButtons from './ParagraphButtons';
@@ -790,6 +791,7 @@ export default function App({ close, request, range }: Props) {
           if (event.key === 'Escape') close();
         }}
       >
+        {!collapsed && <Moonbeam />}
         <header>
           <div
             className="handle"

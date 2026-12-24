@@ -27,6 +27,7 @@ export function snap(player: HTMLElement) {
 export function move(player: HTMLElement, x: number, y: number) {
   player.style.left = `${Math.max(inset, Math.min(x, innerWidth - player.offsetWidth - inset))}px`;
   player.style.top = `${Math.max(inset, Math.min(y, innerHeight - player.offsetHeight - inset))}px`;
+  if (player.classList.contains('player')) player.toggleAttribute('data-peek-right', x < 60 && innerWidth - player.offsetWidth - x > x);
 }
 
 export function placeSettings(player: HTMLElement, dialog: HTMLDialogElement) {
@@ -55,6 +56,7 @@ export function placeSettings(player: HTMLElement, dialog: HTMLDialogElement) {
 
 export function restore(player: HTMLElement, anchor?: Anchor) {
   if (!anchor) {
+    player.removeAttribute('data-peek-right');
     player.style.removeProperty('left');
     player.style.removeProperty('top');
     return;
