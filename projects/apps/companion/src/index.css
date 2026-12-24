@@ -152,30 +152,6 @@ button.primary:hover:enabled {
   background: var(--accent);
   color: var(--on-accent);
 }
-progress {
-  position: absolute;
-  bottom: -5px;
-  left: 9px;
-  width: calc(100% - 18px);
-  height: 3px;
-  appearance: none;
-  border: none;
-}
-progress::-webkit-progress-bar {
-  background: var(--rule);
-  border-radius: 4px;
-}
-progress::-webkit-progress-value {
-  background: var(--accent);
-  border-radius: 4px;
-}
-.preparing,
-header:has(progress:indeterminate) .waveform:has(+ .preparing) {
-  display: none;
-}
-header:has(progress:indeterminate) .preparing {
-  display: block;
-}
 @media (prefers-reduced-motion: no-preference) {
   .preparing {
     animation: spin 850ms linear infinite;
@@ -495,7 +471,9 @@ input[type='checkbox'] {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 0 0 10px;
+  padding: 8px 4px;
+  color: var(--ink);
+  text-decoration: none;
 }
 kbd,
 .entry small {
@@ -506,26 +484,16 @@ kbd,
   display: block;
   margin-bottom: 8px;
 }
-.entry {
-  height: auto;
-  padding: 8px 4px;
-  color: var(--ink);
-  text-decoration: none;
-}
 .entry:hover {
   background: var(--well);
 }
-.entry span,
-.entry small {
+.entry span {
   display: block;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .entry small {
-  margin-top: 3px;
-}
-.entry b {
   flex: none;
   text-align: right;
   font-variant-numeric: tabular-nums;

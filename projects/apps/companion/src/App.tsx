@@ -121,7 +121,7 @@ export default function App({ close, request, range }: Props) {
   const [error, setError] = useState('');
   const panel = useRef<HTMLDivElement>(null);
   const marks = useRef<ReturnType<typeof highlights> | null>(null);
-  const progress = useRef<HTMLProgressElement>(null);
+  const [spoken, setSpoken] = useState<Reading>();
   const drag = useRef<{ x: number; y: number } | null>(null);
   const passage = reading?.passage;
   const active = passage?.target instanceof HTMLElement ? passage.target : undefined;
@@ -132,6 +132,7 @@ export default function App({ close, request, range }: Props) {
   const quiet = idle && playing && !!passage && !engaged;
   const collapsed = manualCollapse || (quiet && minimize);
   const speaker = reading?.preview ?? voice;
+  const StatusIcon = finished ? Check : AudioLines;
   const rateForSpeech = useEffectEvent(() => rate);
 
   const flushBookmark = useCallback(() => {
@@ -203,6 +204,7 @@ export default function App({ close, request, range }: Props) {
     trail.current = [];
     setIdle(false);
     setReading(undefined);
+    setSpoken(undefined);
     setPaused(false);
     setFollowing(true);
     setError(message);
@@ -571,10 +573,6 @@ export default function App({ close, request, range }: Props) {
     let heard = false;
     const offset = reading.start ?? 0;
     const text = line?.text.slice(offset) ?? (aiVoices.includes(speaker) ? 'The sea was a sheet of silver.' : sample);
-    if (progress.current) {
-      if (aiVoices.includes(speaker)) progress.current.removeAttribute('value');
-      else progress.current.value = reading.index / (passage?.lines.length ?? 1);
-    }
     marks.current?.clear();
     const onEvent = (event: SpeechEvent) => {
       if (!live) return;
@@ -587,10 +585,10 @@ export default function App({ close, request, range }: Props) {
       if (event.type === 'word' && event.charIndex !== undefined) {
         const cue = aiVoices.includes(speaker) && event.length ? { start: event.charIndex, end: event.charIndex + event.length } : wordAt(text, event.charIndex, event.length);
         if (!cue) return;
+        if (!heard && aiVoices.includes(speaker)) setSpoken(reading);
         heard = true;
         cue.start += offset;
         cue.end += offset;
-        if (progress.current) progress.current.value = (reading.index + cue.end / (line?.text.length ?? text.length)) / (passage?.lines.length ?? 1);
         if (passage && line) {
           if (!marks.current?.paint(passage, line, cue)) return playbackError('The page changed. Select the text again.');
           followWord(cue.start, cue.end);
@@ -816,8 +814,11 @@ export default function App({ close, request, range }: Props) {
             }}
           >
             <GripVertical size={15} />
-            {finished ? <Check className="waveform" size={17} /> : <AudioLines className="waveform" size={17} />}
-            {playing && aiVoices.includes(speaker) && <LoaderCircle className="preparing" size={17} role="status" aria-label="Preparing speech" />}
+            {playing && aiVoices.includes(speaker) && spoken !== reading ? (
+              <LoaderCircle className="preparing" size={17} role="status" aria-label="Preparing speech" />
+            ) : (
+              <StatusIcon className="waveform" size={17} />
+            )}
             <strong role="status">{finished ? 'Finished' : 'Companion'}</strong>
           </div>
           {collapsed && (
@@ -845,7 +846,6 @@ export default function App({ close, request, range }: Props) {
           <button title="Close reader" aria-label="Close reader" onClick={close}>
             <X />
           </button>
-          {reading && <progress ref={progress} hidden={collapsed} aria-label="Passage progress" max={1} />}
         </header>
         <div hidden={collapsed}>
           <div className="transport">
@@ -1046,40 +1046,12 @@ export default function App({ close, request, range }: Props) {
               {historyError && <p role="alert">{historyError}</p>}
               {!history && !historyError && <p role="status">Loading history…</p>}
               {history?.length === 0 && <p>{pageUrl() ? 'Pages you listen to will appear here. Selected text stays private.' : 'History is off for this page.'}</p>}
-              {history?.map((entry) => {
-                const label = (
-                  <>
-                    <span>
-                      {entry.title}
-                      <small>{new URL(entry.url).hostname}</small>
-                    </span>
-                    <b>
-                      {entry.percent}%{entry.listenedMs !== undefined && <small title="Time read">{listeningTime(entry.listenedMs)}</small>}
-                    </b>
-                  </>
-                );
-                if (entry.url !== pageUrl())
-                  return (
-                    <a key={entry.url} className="entry" title={entry.title} href={entry.url} target="_blank" rel="noreferrer">
-                      {label}
-                    </a>
-                  );
-                return (
-                  <button
-                    key={entry.url}
-                    className="entry"
-                    title={entry.title}
-                    disabled={!voice}
-                    onClick={() => {
-                      settings.current?.close();
-                      if (entry.percent === 100) start(article[0]);
-                      else resume(entry);
-                    }}
-                  >
-                    {label}
-                  </button>
-                );
-              })}
+              {history?.map((entry) => (
+                <a key={entry.url} className="entry" title={entry.title} href={entry.url} target="_blank" rel="noreferrer">
+                  <span>{entry.title}</span>
+                  {entry.listenedMs !== undefined && <small title="Time read">{listeningTime(entry.listenedMs)}</small>}
+                </a>
+              ))}
               {!!history?.length && (
                 <button className="reset" onClick={() => void clearHistory()}>
                   Clear history

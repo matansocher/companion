@@ -39,7 +39,7 @@ Kokoro keeps up to five previous sentences plus the current one in memory for re
 
 ### Reading history
 
-Press Play when returning to an unfinished page to resume at the saved word. **Settings → Reading history** shows recent pages and approximate progress by block inside Settings. Use **Back** to return to your previous section. Select the current entry to resume, or open another page and click the Companion toolbar icon there. Use **Clear history** to remove saved entries.
+**Settings → Reading history** shows page titles and listening times. Select a title to open the saved URL in a new tab. Open Companion there and press Play to resume an unfinished page at the saved word. Use **Back** to return to your previous section or **Clear history** to remove saved entries.
 
 History stays local and records the page title, origin and path, position, progress, timestamp and cumulative listening time (for example, **33s**, **14m** or **1.3h**), not the article body or selected text. Pauses and voice previews do not count. Pages differing only by query or fragment share an entry. Selections, local files and incognito extension sessions are excluded. The preview uses separate browser storage.
 
