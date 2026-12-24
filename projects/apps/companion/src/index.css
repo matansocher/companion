@@ -589,8 +589,8 @@ dialog label {
   visibility: hidden;
 }
 .settings-pages p,
-.ai-install span,
-.ai-storage span {
+.mac-voices span,
+.ai-remove {
   color: color-mix(in srgb, var(--ink) 75%, var(--surface));
   line-height: 1.5;
 }
@@ -626,60 +626,57 @@ dialog input::-webkit-color-swatch {
   background: var(--well);
   border-radius: 10px;
 }
-.voices {
-  flex-wrap: wrap;
-  gap: 5px;
-  margin-bottom: 10px;
+.voice-page {
+  padding: 3px;
 }
-.voices span {
-  flex-basis: 100%;
-  font-weight: 650;
-}
-.ai-storage {
+.ai-heading,
+.mac-voices {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  margin: 2px 0 8px;
+  gap: 5px;
 }
-.ai-storage button {
-  width: auto;
-  padding: 0 10px;
-  background: var(--well);
-  border-radius: 10px;
+.ai-heading {
+  margin-bottom: 9px;
 }
-.ai-storage button:hover:enabled {
-  text-decoration: underline;
+.ai-heading svg {
+  color: var(--accent);
 }
-.ai-install {
-  display: grid;
-  gap: 4px;
-  padding: 9px 0;
-  border-top: 1px solid var(--rule);
-  font-size: 12px;
-  overflow-wrap: anywhere;
+.ai-heading span {
+  margin-left: auto;
+  font-size: 11px;
+  font-weight: 650;
+  color: color-mix(in srgb, var(--accent) 45%, var(--ink));
 }
 .ai-install button,
-.ai-install button:disabled {
+.ai-install button:disabled,
+.ai-install button:hover:enabled {
   width: 100%;
-  margin-top: 8px;
+  height: 35px;
+  gap: 7px;
   background: var(--accent);
   color: var(--on-accent);
   border-radius: 10px;
   font-weight: 650;
 }
+.ai-install button:hover:enabled {
+  background: color-mix(in srgb, var(--accent) 90%, var(--on-accent));
+}
+.voices {
+  gap: 6px;
+  margin-bottom: 6px;
+}
 .voices button {
   position: relative;
-  flex: 1 0 92px;
-  justify-content: start;
-  gap: 6px;
-  padding: 5px;
-  height: 38px;
+  flex: 1;
+  flex-direction: column;
+  gap: 4px;
+  height: 68px;
   border: 1px solid var(--rule);
-  border-radius: 9px;
+  border-radius: 11px;
 }
 .voices img {
-  width: 25px;
-  height: 25px;
+  width: 32px;
+  height: 32px;
   border-radius: 50%;
 }
 .voices button[aria-pressed='true'] {
@@ -690,13 +687,39 @@ dialog input::-webkit-color-swatch {
   position: absolute;
   width: 14px;
   height: 14px;
-  left: 20px;
-  bottom: 2px;
+  left: calc(50% + 5px);
+  top: 27px;
   padding: 2px;
   border-radius: 50%;
   background: var(--accent);
   color: var(--on-accent);
   stroke-width: 3;
+}
+.mac-voices {
+  margin-top: 10px;
+  padding-top: 7px;
+  border-top: 1px solid var(--rule);
+  gap: 2px;
+}
+.mac-voices span {
+  margin-right: auto;
+}
+.mac-voices button,
+.ai-remove {
+  border-radius: 7px;
+  padding: 0 5px;
+  gap: 2px;
+}
+.mac-voices button[aria-pressed='true'] {
+  background: var(--well);
+}
+.mac-voices svg {
+  width: 12px;
+}
+.ai-remove {
+  width: 100%;
+  margin-top: 4px;
+  font-size: 11px;
 }
 label {
   flex: 1;

@@ -1,4 +1,4 @@
-import { ArrowLeft, AudioLines, Check, ChevronDown, ChevronUp, Crosshair, GripVertical, History, Keyboard, Pause, Play, RotateCcw, Settings, Square, X } from 'lucide-react';
+import { ArrowLeft, AudioLines, Check, ChevronDown, ChevronUp, Crosshair, Download, GripVertical, History, Keyboard, Pause, Play, RotateCcw, Settings, Square, X } from 'lucide-react';
 import { type MouseEvent as ReactMouseEvent, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import daniel from './daniel.svg';
 import { type Bookmark, forget, pageUrl, readHistory, remember } from './history';
@@ -47,6 +47,7 @@ export default function App({ close, request, range }: Props) {
   const [removing, setRemoving] = useState(false);
   const [voiceError, setVoiceError] = useState('');
   const [voice, setVoice] = useState('');
+  const preferredVoice = useRef<string | undefined>(undefined);
   const [colors, setColors] = useState(defaults);
   const settings = useRef<HTMLDialogElement>(null);
   const [section, setSection] = useState<(typeof settingsSections)[number]>('Voice');
@@ -241,9 +242,10 @@ export default function App({ close, request, range }: Props) {
           : localStorage;
         if (!mounted) return;
         const available = ['Karen', 'Daniel'].filter((name) => installed.includes(name));
-        if (ready) available.push(...aiVoices);
+        if (ready) available.unshift(...aiVoices);
         setVoices(available);
-        setVoice(available.find((name) => name === preferences.voice) ?? available[0] ?? '');
+        preferredVoice.current = available.find((name) => name === preferences.voice);
+        setVoice(preferredVoice.current ?? available[0] ?? '');
         setColors(readColors(preferences.background, preferences.accent));
         setFocusMode(preferences.focusMode === 'on');
         setKaraoke(readKaraoke(preferences.karaoke));
@@ -554,6 +556,7 @@ export default function App({ close, request, range }: Props) {
   }
   function choose(name: string) {
     clearTimeout(hoverTimer.current);
+    preferredVoice.current = name;
     setVoice(name);
     save('voice', name);
     if (passage) restart();
@@ -590,14 +593,19 @@ export default function App({ close, request, range }: Props) {
     try {
       await installAI(setDownload);
       setError('');
-      setVoices((current) => [...new Set([...(current ?? []), ...aiVoices])]);
-      if (!voice) setVoice(aiVoices[0]);
+      setVoices((current) => [...new Set([...aiVoices, ...(current ?? [])])]);
     } catch (reason) {
       setVoiceError(reason instanceof Error ? reason.message : String(reason));
     } finally {
       setDownload(undefined);
     }
   }
+  const aiReady = !!voices?.includes(aiVoices[0]);
+  const macVoices = voices?.filter((name) => !aiVoices.includes(name)) ?? [];
+  useEffect(() => {
+    if (aiReady && !reading && !preferredVoice.current) setVoice(aiVoices[0]);
+  }, [aiReady, reading]);
+
   async function removeVoices() {
     setVoiceError('');
     setRemoving(true);
@@ -609,7 +617,8 @@ export default function App({ close, request, range }: Props) {
       if (aiVoices.includes(voice)) {
         const fallback = remaining[0] ?? '';
         setVoice(fallback);
-        save('voice', fallback);
+        preferredVoice.current = undefined;
+        save('voice', '');
       }
     } catch (reason) {
       setVoiceError(`Could not remove voices. ${String(reason)}`);
@@ -659,7 +668,25 @@ export default function App({ close, request, range }: Props) {
   const action = reading ? playbackAction : idleAction;
   const speed = draftRate ?? rate;
   const emptyMessage = !reading && !selection && !items.length ? 'Select text to start reading.' : '';
-  const message = error || (voices?.length === 0 ? 'Open Settings to download AI voices or install Karen or Daniel on your Mac.' : emptyMessage);
+  const message = error || (voices?.length === 0 ? 'Open Settings to download Kokoro AI voices.' : emptyMessage);
+  function voiceButton(name: string) {
+    return (
+      <button
+        key={name}
+        aria-pressed={name === voice}
+        disabled={removing}
+        onPointerEnter={(event) => {
+          if (event.pointerType === 'mouse') preview(name);
+        }}
+        onPointerLeave={cancelPreview}
+        onClick={() => choose(name)}
+      >
+        {aiVoices.includes(name) && <img src={name === 'Heart' ? karen : daniel} alt="" draggable={false} />}
+        {name}
+        {name === voice && <Check aria-hidden="true" />}
+      </button>
+    );
+  }
   return (
     <div style={themeStyle(colors)}>
       {focusMode && passage && <div aria-hidden="true" className="shade" ref={shade} />}
@@ -835,52 +862,42 @@ export default function App({ close, request, range }: Props) {
           ))}
         </div>
         <div className="settings-pages">
-          <section inert={activeSection !== 'Voice'} aria-label="Voices">
+          <section className="voice-page" inert={activeSection !== 'Voice'} aria-label="Voices">
             {!voices && 'Loading voices…'}
-            {['Mac voices', 'Kokoro AI'].map((group) => {
-              const names = voices?.filter((name) => aiVoices.includes(name) === (group === 'Kokoro AI'));
-              if (!names?.length) return null;
-              return (
-                <div key={group} className="voices" role="group" aria-label={group}>
-                  <span>{group}</span>
-                  {names.map((name) => (
-                    <button
-                      key={name}
-                      title={name}
-                      aria-label={name}
-                      aria-pressed={name === voice}
-                      disabled={removing}
-                      onPointerEnter={(event) => {
-                        if (event.pointerType === 'mouse') preview(name);
-                      }}
-                      onPointerLeave={cancelPreview}
-                      onClick={() => choose(name)}
-                    >
-                      <img src={name === 'Karen' || name === 'Heart' ? karen : daniel} alt="" draggable={false} />
-                      {name}
-                      {name === voice && <Check size={12} />}
-                    </button>
-                  ))}
-                </div>
-              );
-            })}
-            {!!voices?.length && !passage && <p>Hover over a voice to hear it.</p>}
-            {voices?.includes(aiVoices[0]) && (
-              <div className="ai-storage">
-                <span>~94 MB</span>
-                <button disabled={removing} onClick={() => void removeVoices()}>
-                  {removing ? 'Removing…' : 'Remove AI voices'}
-                </button>
+            {voices && (
+              <div className="ai-heading">
+                <AudioLines size={18} aria-hidden="true" />
+                <strong>Kokoro AI</strong>
+                <span>Recommended</span>
               </div>
             )}
-            {voices && !voices.includes(aiVoices[0]) && (
+            {voices && !aiReady && (
               <div className="ai-install">
-                <strong>Kokoro AI</strong>
-                <span>Two English voices. Works offline.</span>
+                <p>Listen offline with Heart or Michael. Change speed without restarting the sentence.</p>
                 <button disabled={download !== undefined} aria-live="polite" onClick={() => void addVoices()}>
+                  {download === undefined && <Download aria-hidden="true" />}
                   {download === undefined ? 'Download voices · 94 MB' : `Downloading… ${download}%`}
                 </button>
               </div>
+            )}
+            {aiReady && (
+              <>
+                <div className="voices" role="group" aria-label="Kokoro AI">
+                  {aiVoices.map(voiceButton)}
+                </div>
+                {!aiVoices.includes(voice) ? <p>Pick a Kokoro voice to switch.</p> : !passage && <p>Hover over a voice to hear it.</p>}
+              </>
+            )}
+            {!!macVoices.length && (
+              <div className="mac-voices" role="group" aria-label="Mac voices">
+                <span>Mac voices</span>
+                {macVoices.map(voiceButton)}
+              </div>
+            )}
+            {aiReady && (
+              <button className="ai-remove" disabled={removing} onClick={() => void removeVoices()}>
+                {removing ? 'Removing…' : 'Remove AI voices · 94 MB'}
+              </button>
             )}
           </section>
           <section inert={activeSection !== 'Reading'} aria-label="Reading">
