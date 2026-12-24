@@ -432,12 +432,15 @@ input[type='checkbox'] {
   width: 100%;
   text-align: left;
 }
+.settings-action,
+.binding {
+  padding-inline: 7px;
+  border-radius: 9px;
+}
 .settings-action {
   position: relative;
   height: 30px;
   margin: 2px -7px;
-  padding-inline: 7px;
-  border-radius: 9px;
   justify-content: start;
   gap: 8px;
 }
@@ -447,12 +450,13 @@ input[type='checkbox'] {
   inset: -2px 7px auto;
   border-top: 1px solid var(--rule);
 }
-.settings-action:hover:enabled,
-.settings-action:focus-visible {
+:is(.settings-action, .binding):hover:enabled,
+:is(.settings-action, .binding):focus-visible {
   background-color: color-mix(in srgb, var(--ink) 6%, transparent);
 }
 @media (prefers-reduced-motion: no-preference) {
-  .settings-action {
+  .settings-action,
+  .binding {
     transition: background-color 150ms ease-out;
   }
 }
@@ -466,7 +470,6 @@ input[type='checkbox'] {
   display: flex;
   justify-content: space-between;
   width: 100%;
-  border-radius: 7px;
   min-height: 30px;
   gap: 4px;
 }
@@ -478,11 +481,6 @@ input[type='checkbox'] {
   background: var(--well);
   border-radius: 6px;
   font-size: 11px;
-}
-.binding:hover:enabled kbd,
-.binding:focus-visible kbd {
-  color: var(--on-accent);
-  background: var(--accent);
 }
 .binding svg {
   width: 12px;
