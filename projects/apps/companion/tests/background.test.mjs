@@ -17,6 +17,23 @@ await import('../public/background.js');
 
 const karen = { voiceName: 'Karen', remote: false, eventTypes: ['word', 'end'] };
 
+test('reports the Chrome selection binding and opens only the extension shortcut manager', async (t) => {
+  chrome.commands.getAll = async () => [
+    { name: 'other', shortcut: 'Alt+Q' },
+    { name: 'read-selection', shortcut: 'Alt+Shift+Y' },
+  ];
+  const create = t.mock.fn(async () => ({}));
+  chrome.tabs = { create };
+  t.after(() => {
+    delete chrome.commands.getAll;
+    delete chrome.tabs;
+  });
+  const request = (type) => new Promise((resolve) => runtime.onMessage.emit({ type }, { tab: {} }, resolve));
+  assert.deepEqual(await request('selection-shortcut'), { shortcut: 'Alt+Shift+Y' });
+  assert.deepEqual(await request('edit-selection-shortcut'), { opened: true });
+  assert.deepEqual(create.mock.calls[0].arguments, [{ url: 'chrome://extensions/shortcuts' }]);
+});
+
 test('warmup leaves the AI owner connected and only that owner can update the live rate', async (t) => {
   const audio = [];
   function port(name) {

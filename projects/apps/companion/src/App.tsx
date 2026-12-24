@@ -20,6 +20,8 @@ import {
 } from './page';
 import ParagraphButtons from './ParagraphButtons';
 import { move, placeSettings, readAnchor, restore, snap } from './position';
+import { type Bindings, defaults as defaultBindings, playbackAction as matchShortcut, readBindings } from './shortcuts';
+import ShortcutSettings from './ShortcutSettings';
 import { control, extension, hasAI, installAI, localVoices, removeAI, setAIRate, speak, warmAI, wordAt } from './speech';
 import { type Colors, defaults, foreground, readColors, themeStyle } from './theme';
 
@@ -49,6 +51,7 @@ export default function App({ close, request, range }: Props) {
   const settings = useRef<HTMLDialogElement>(null);
   const [section, setSection] = useState<(typeof settingsSections)[number]>('Voice');
   const [shortcuts, setShortcuts] = useState(false);
+  const [bindings, setBindings] = useState(defaultBindings);
   const activeSection = shortcuts ? 'Shortcuts' : section;
   const historyDialog = useRef<HTMLDialogElement>(null);
   const [history, setHistory] = useState<Bookmark[]>();
@@ -291,13 +294,51 @@ export default function App({ close, request, range }: Props) {
     stop();
     setReading(next);
   });
+  useEffect(() => {
+    function restoreBindings(value: unknown) {
+      try {
+        setBindings(readBindings(value));
+      } catch (reason) {
+        setError(String(reason));
+      }
+    }
+    if (!extension) {
+      restoreBindings(localStorage.getItem('playbackShortcuts'));
+      return;
+    }
+    let current = true;
+    const changed = (changes: Record<string, chrome.storage.StorageChange>) => {
+      if (changes.playbackShortcuts) {
+        current = false;
+        restoreBindings(changes.playbackShortcuts.newValue);
+      }
+    };
+    chrome.storage.local.onChanged.addListener(changed);
+    void chrome.storage.local.get('playbackShortcuts').then(
+      (data) => {
+        if (current) restoreBindings(data.playbackShortcuts);
+      },
+      (reason: unknown) => setError(String(reason)),
+    );
+    return () => {
+      current = false;
+      chrome.storage.local.onChanged.removeListener(changed);
+    };
+  }, []);
+
+  async function saveBindings(next: Bindings) {
+    const playbackShortcuts = JSON.stringify(next);
+    if (extension) await chrome.storage.local.set({ playbackShortcuts });
+    else localStorage.setItem('playbackShortcuts', playbackShortcuts);
+    setBindings(next);
+  }
+
   const shortcut = useEffectEvent((event: KeyboardEvent) => {
-    const target = event.target;
-    if (!voice || event.defaultPrevented || !event.altKey || !event.shiftKey || event.ctrlKey || event.metaKey || settings.current?.open) return;
-    if (target instanceof HTMLElement && (target.isContentEditable || target.closest('input,textarea,select,[role="textbox"]'))) return;
-    if (event.code === 'KeyP') {
+    if (!voice || settings.current?.open) return;
+    const action = matchShortcut(event, bindings);
+    if (action === 'Play or pause') {
       if (!event.repeat) toggle();
-    } else if (event.code === 'ArrowLeft' && trail.current.length) {
+    } else if (action === 'Back 5 seconds' && trail.current.length) {
       const cutoff = (paused ? pausedAt.current : performance.now()) - 5000;
       const points = trail.current;
       while (points.length > 1 && points[points.length - 1].time > cutoff) points.pop();
@@ -307,8 +348,8 @@ export default function App({ close, request, range }: Props) {
       setReading(point.reading);
       setPaused(false);
       setFollowing(true);
-    } else if (event.code === 'ArrowUp' || event.code === 'ArrowDown') {
-      changeRate(Math.min(3, Math.max(0.5, Number((rate + (event.code === 'ArrowUp' ? 0.05 : -0.05)).toFixed(2)))));
+    } else if (action === 'Increase speed' || action === 'Decrease speed') {
+      changeRate(Math.min(3, Math.max(0.5, Number((rate + (action === 'Increase speed' ? 0.05 : -0.05)).toFixed(2)))));
     } else return;
     event.preventDefault();
   });
@@ -931,18 +972,7 @@ export default function App({ close, request, range }: Props) {
               Reset colors
             </button>
           </section>
-          <section id="shortcuts" inert={!shortcuts} aria-labelledby="shortcuts-title">
-            <strong id="shortcuts-title">Keyboard shortcuts</strong>
-            <div>
-              Play or pause <kbd>⌥ ⇧ P</kbd>
-            </div>
-            <div>
-              Back 5 seconds <kbd>⌥ ⇧ ←</kbd>
-            </div>
-            <div>
-              Speed <kbd>⌥ ⇧ ↑ / ↓</kbd>
-            </div>
-          </section>
+          {shortcuts && <ShortcutSettings bindings={bindings} onSave={saveBindings} />}
         </div>
         {voiceError && <div role="alert">{voiceError}</div>}
         <button className="settings-action" aria-haspopup="dialog" onClick={() => void showHistory()}>

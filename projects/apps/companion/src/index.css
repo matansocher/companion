@@ -343,10 +343,54 @@ input[type='checkbox'] {
     transition: background-color 150ms ease-out;
   }
 }
-#shortcuts div {
-  margin-top: 14px;
+#shortcuts {
+  contain: size;
+  padding: 3px;
 }
-#shortcuts div,
+.binding,
+.shortcut-tools {
+  display: flex;
+  justify-content: space-between;
+  width: 100%;
+  border-radius: 7px;
+  min-height: 30px;
+  gap: 4px;
+}
+.binding kbd {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 6px;
+  background: var(--well);
+  border-radius: 6px;
+  font-size: 11px;
+}
+.binding:hover:enabled kbd,
+.binding:focus-visible kbd {
+  color: var(--on-accent);
+  background: var(--accent);
+}
+.binding svg {
+  width: 12px;
+}
+.shortcut-tools button,
+.recorder {
+  flex: 1;
+  border-radius: 8px;
+  background: var(--well);
+}
+#shortcuts .recorder {
+  width: 100%;
+  height: 36px;
+  margin: 8px 0;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 650;
+}
+#shortcuts p[role='alert'] {
+  margin: 5px 0;
+  color: var(--ink);
+}
 .entry {
   display: flex;
   align-items: center;

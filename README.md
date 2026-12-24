@@ -25,7 +25,11 @@ In **Settings → Reading**, choose Background, Underline, Bold or Glow for the 
 
 Kokoro supports play/pause through Chrome's Media Session API. Mac media keys, headset buttons and Control Center depend on which session Chrome and macOS select. Companion supplies only “Companion” as media metadata, not the page title or text.
 
-While the reader is open, hold **Option+Shift** (Alt+Shift) and press **P** to play or pause, **←** to rewind about five seconds, or **↑ / ↓** to change speed. Shortcuts leave text fields and editors alone.
+While the reader is open, hold **Option+Shift** (Alt+Shift) and press **P** to play or pause, **←** to rewind about five seconds, or **↑ / ↓** to change speed. Playback shortcuts leave text fields and editors alone.
+
+In **Settings → Keyboard shortcuts**, choose a playback action. Press **Option+Shift** (Alt+Shift) or **Ctrl+Shift** with a letter, number or arrow, then repeat the combination to test and save it locally. **Esc** cancels, **Remove** disables one action, and **Reset playback shortcuts** restores the four defaults. Companion checks for duplicates and common reserved combinations. A successful test means the reader received the keys, not that another extension or website never uses them.
+
+**Read selection** works even when the player is closed. Click its shortcut to edit it in Chrome, not in the demo. Changing or resetting playback shortcuts never changes that Chrome command.
 
 Kokoro keeps up to five previous sentences plus the current one in memory for replay, capped at 16 MiB. Rewinding to a cached word reuses the audio at your current speed. The cache clears after a minute of inactivity or when the audio engine unloads. No replay audio is saved to disk.
 
