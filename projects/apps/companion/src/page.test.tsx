@@ -20,13 +20,13 @@ it('anchors settings to the player, flips near the top and uses the side when ve
   expect(dialog.style.left).toBe('244px');
 });
 
-it('restores one highlight style, using the previous word style when karaoke was off', () => {
-  expect(readHighlight({ karaoke: 'off', highlight: 'Glow' })).toBe('Glow');
+it('keeps supported highlights and defaults missing or retired choices to Glide', () => {
+  expect(readHighlight({})).toBe('Glide');
+  expect(readHighlight({ karaoke: 'off', highlight: 'Glow' })).toBe('Glide');
   expect(readHighlight({ karaoke: 'Off' })).toBe('Background');
-  expect(readHighlight({ karaoke: 'on' })).toBe('Glide');
-  expect(readHighlight({ karaoke: 'Sound wave', highlight: 'Bold' })).toBe('Sound wave');
-  expect(readHighlight({ highlightStyle: 'Underline', karaoke: 'Firefly' })).toBe('Underline');
-  expect(readHighlight({ highlightStyle: 'unknown' })).toBe('Glide');
+  expect(readHighlight({ karaoke: 'Spotlight' })).toBe('Spotlight');
+  expect(readHighlight({ highlightStyle: 'Background', karaoke: 'Spotlight' })).toBe('Background');
+  expect(readHighlight({ highlightStyle: 'Firefly', karaoke: 'Spotlight' })).toBe('Glide');
 });
 
 it('snaps to a corner, moves away from speech and restores the chosen corner', () => {

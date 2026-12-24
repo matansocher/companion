@@ -136,40 +136,21 @@ export function clickedWord(event: MouseEvent, items: HTMLElement[]) {
   if (hit) return { passage, ...hit.point };
 }
 
-const animatedStyles = ['Glide', 'Firefly', 'Sound wave', 'Spotlight', 'Bouncing ball'] as const;
-const staticStyles = ['Background', 'Underline', 'Bold', 'Glow'] as const;
-export const highlightStyles = [...animatedStyles, ...staticStyles] as const;
+export const highlightStyles = ['Glide', 'Spotlight', 'Background'] as const;
 export type HighlightStyle = (typeof highlightStyles)[number];
 
-export function animated(style: HighlightStyle): style is (typeof animatedStyles)[number] {
-  return animatedStyles.some((name) => name === style);
+export function animated(style: HighlightStyle) {
+  return style !== 'Background';
 }
 
 export function readHighlight({ highlightStyle, karaoke, highlight }: { highlightStyle?: unknown; karaoke?: unknown; highlight?: unknown }): HighlightStyle {
-  const saved = highlightStyles.find((name) => name === highlightStyle);
-  if (saved) return saved;
-  if (karaoke === 'off' || karaoke === 'Off') return staticStyles.find((name) => name === highlight) ?? 'Background';
-  return animatedStyles.find((name) => name === karaoke) ?? 'Glide';
+  if (highlightStyle !== undefined) return highlightStyles.find((name) => name === highlightStyle) ?? 'Glide';
+  if (karaoke === 'off' || karaoke === 'Off') return !highlight || highlight === 'Background' ? 'Background' : 'Glide';
+  return karaoke === 'Spotlight' ? 'Spotlight' : 'Glide';
 }
 
 export function wordRule(style: HighlightStyle, accent: string, ink: string) {
-  if (animated(style)) return '';
-  return {
-    Background: `background-color: ${accent}; color: ${ink};`,
-    Underline: `text-decoration: underline 3px ${accent};`,
-    Bold: 'text-shadow: 0.6px 0 currentColor, -0.6px 0 currentColor;',
-    Glow: `text-shadow: 0 0 3px ${accent}, 0 0 7px ${accent};`,
-  }[style];
-}
-
-export function restartAccent(marker: HTMLElement) {
-  if (marker.dataset.motion !== 'Sound wave' && marker.dataset.motion !== 'Bouncing ball') return;
-  for (const animation of marker.getAnimations({ subtree: true })) {
-    if (animation instanceof CSSAnimation) {
-      animation.currentTime = 0;
-      animation.play();
-    }
-  }
+  return animated(style) ? '' : `background-color: ${accent}; color: ${ink};`;
 }
 
 function placeMarker(marker: HTMLElement, fragments: DOMRect[]) {
@@ -243,7 +224,6 @@ export function highlights(player: HTMLElement, marker: HTMLElement) {
       previewMarker,
       Array.from(range.getClientRects()).filter((part) => part.width > 0),
     );
-    restartAccent(previewMarker);
   }
   let animation: Animation | undefined;
   let lastCue = -Infinity;
@@ -277,7 +257,6 @@ export function highlights(player: HTMLElement, marker: HTMLElement) {
       }
     }
     placeMarker(marker, fragments);
-    if (animate) restartAccent(marker);
     if (!smooth || !next) return;
     if (glide && previous) {
       const from = `translate(${previous.left - next.left}px, ${previous.top - next.top}px) scaleX(${previous.width / next.width})`;

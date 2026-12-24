@@ -1,5 +1,5 @@
 import { close, open } from './main';
-import { animated, highlightStyles, readHighlight, restartAccent, wordRule } from './page';
+import { animated, highlightStyles, readHighlight, wordRule } from './page';
 import styles from './preview-player.css?inline';
 
 const sheet = new CSSStyleSheet();
@@ -91,7 +91,6 @@ function previewMotion() {
     const previous = span.getBoundingClientRect();
     span.style.cssText = `left:${rect.left}px;top:${rect.top}px;width:${rect.width}px;height:${rect.height + 2}px`;
     if (animate && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      restartAccent(marker);
       const sameLine = previous.width && Math.abs(previous.top - rect.top) < rect.height / 2;
       const from = sameLine ? { transform: `translateX(${previous.left - rect.left}px) scaleX(${previous.width / rect.width})` } : { opacity: 0 };
       span.animate([from, { transform: 'none', opacity: 1 }], { duration: 150, easing: 'cubic-bezier(.2,.7,.25,1)' });
