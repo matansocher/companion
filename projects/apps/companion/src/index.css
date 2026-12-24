@@ -268,9 +268,10 @@ dialog select {
   background: var(--well);
   border: 1px solid var(--rule);
   border-radius: 7px;
-  padding: 5px 25px 5px 8px;
+  padding: 5px 18px 5px 5px;
+  letter-spacing: -0.15px;
   min-width: 0;
-  width: 118px;
+  width: 102px;
   cursor: pointer;
 }
 .reading-option,
@@ -280,6 +281,7 @@ dialog select {
 }
 .reading-option label {
   flex: 0 1 auto;
+  letter-spacing: -0.15px;
 }
 .reading-picker {
   flex-shrink: 0;
@@ -318,7 +320,7 @@ section:not(:has(.setting-info:hover)) .setting-info:focus-visible + [role='tool
 }
 dialog select + svg {
   position: absolute;
-  right: 7px;
+  right: 4px;
   pointer-events: none;
 }
 dialog select:open + svg {
@@ -344,7 +346,7 @@ dialog select:open + svg {
     box-sizing: border-box;
     width: anchor-size(width);
     margin-block: 4px;
-    padding: 4px;
+    padding: 4px 2px;
     border: 1px solid var(--rule);
     border-radius: 13px;
     background: var(--surface);
@@ -358,7 +360,7 @@ dialog select:open + svg {
     grid-template: max-content / max-content;
     place-content: center start;
     min-height: 34px;
-    padding: 0 18px 0 5px;
+    padding: 0 14px 0 4px;
     border-radius: 8px;
     color: inherit;
     cursor: pointer;
