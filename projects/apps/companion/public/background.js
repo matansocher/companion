@@ -45,6 +45,20 @@ let creating;
 let audioReady;
 const modelCache = 'companion-kokoro-v1';
 chrome.runtime.onMessage.addListener((message, sender, respond) => {
+  if (sender.tab && message.type === 'selection-shortcut') {
+    chrome.commands.getAll().then(
+      (commands) => respond({ shortcut: commands.find(({ name }) => name === 'read-selection')?.shortcut ?? '' }),
+      (error) => respond({ error: String(error) }),
+    );
+    return true;
+  }
+  if (sender.tab && message.type === 'edit-selection-shortcut') {
+    chrome.tabs.create({ url: 'chrome://extensions/shortcuts' }).then(
+      () => respond({ opened: true }),
+      (error) => respond({ error: String(error) }),
+    );
+    return true;
+  }
   if (message.type === 'kokoro-ready' && sender.url === chrome.runtime.getURL('offscreen.html')) {
     audioReady?.();
     respond(true);
@@ -177,16 +191,16 @@ chrome.runtime.onConnect.addListener((port) => {
     owner = undefined;
     stopOwner();
   });
-  port.onMessage.addListener(async ({ action, text, voice, rate, ahead, pauseMs }) => {
+  port.onMessage.addListener(async ({ action, text, voice, rate, ahead, pauseMs, source }) => {
     if (action === 'speak') {
       const previous = owner;
       owner = port;
       if (previous) {
-        previous.disconnect();
+        previous.postMessage({ type: 'handoff' });
         stopOwner();
       }
       if (voice === 'Heart' || voice === 'Michael') {
-        aiSession = connectAudio(port, { action, text, voice, rate, ahead, pauseMs }, (event) => {
+        aiSession = connectAudio(port, { action, text, voice, rate, ahead, pauseMs, source }, (event) => {
           if (owner !== port) return;
           owner = undefined;
           aiSession = undefined;

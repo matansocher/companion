@@ -1,7 +1,33 @@
 import { cleanup, render } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
-import { articleBlocks, capture, readingBlocks } from './page';
-import { avoidWord, restore, snap } from './position';
+import { articleBlocks, capture, readHighlight, readingBlocks } from './page';
+import { avoidWord, placeSettings, restore, snap } from './position';
+
+it('anchors settings to the player, flips near the top and uses the side when vertical space runs out', () => {
+  const player = document.createElement('div');
+  const dialog = document.createElement('dialog');
+  dialog.open = true;
+  Object.defineProperties(dialog, { offsetWidth: { value: 256 }, offsetHeight: { value: 460 } });
+  player.getBoundingClientRect = () => new DOMRect(innerWidth - 244, innerHeight - 148, 236, 140);
+  placeSettings(player, dialog);
+  expect(dialog.style.left).toBe(`${innerWidth - 264}px`);
+  expect(dialog.style.top).toBe(`${innerHeight - 608}px`);
+  player.getBoundingClientRect = () => new DOMRect(8, 8, 236, 140);
+  placeSettings(player, dialog);
+  expect(dialog.style.top).toBe('148px');
+  player.getBoundingClientRect = () => new DOMRect(8, innerHeight / 2 - 70, 236, 140);
+  placeSettings(player, dialog);
+  expect(dialog.style.left).toBe('244px');
+});
+
+it('keeps supported highlights and defaults missing or retired choices to Glide', () => {
+  expect(readHighlight({})).toBe('Glide');
+  expect(readHighlight({ karaoke: 'off', highlight: 'Glow' })).toBe('Glide');
+  expect(readHighlight({ karaoke: 'Off' })).toBe('Background');
+  expect(readHighlight({ karaoke: 'Spotlight' })).toBe('Spotlight');
+  expect(readHighlight({ highlightStyle: 'Background', karaoke: 'Spotlight' })).toBe('Background');
+  expect(readHighlight({ highlightStyle: 'Firefly', karaoke: 'Spotlight' })).toBe('Glide');
+});
 
 it('snaps to a corner, moves away from speech and restores the chosen corner', () => {
   const player = document.createElement('div');

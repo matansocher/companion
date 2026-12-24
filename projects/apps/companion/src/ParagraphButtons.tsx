@@ -6,6 +6,7 @@ type Props = {
   active?: HTMLElement;
   playing: boolean;
   onPlay: (item: HTMLElement) => void;
+  onPreview: (item?: HTMLElement, event?: PointerEvent) => void;
 };
 
 function position(item: HTMLElement) {
@@ -16,10 +17,11 @@ function position(item: HTMLElement) {
   return { left: Math.max(2, left), top };
 }
 
-export default function ParagraphButtons({ items, active, playing, onPlay }: Props) {
+export default function ParagraphButtons({ items, active, playing, onPlay, onPreview }: Props) {
   const [hover, setHover] = useState<HTMLElement>();
   const [positions, setPositions] = useState(new Map<HTMLElement, ReturnType<typeof position>>());
   const playFocused = useEffectEvent(onPlay);
+  const preview = useEffectEvent(onPreview);
 
   useEffect(() => {
     const events = new AbortController();
@@ -27,6 +29,11 @@ export default function ParagraphButtons({ items, active, playing, onPlay }: Pro
     const added = items.filter((item) => !item.hasAttribute('tabindex'));
     for (const item of added) item.tabIndex = 0;
     let hide: number | undefined;
+    let frame = 0;
+    function clearPreview() {
+      cancelAnimationFrame(frame);
+      preview();
+    }
     function show(item?: HTMLElement) {
       clearTimeout(hide);
       if (item) setHover(item);
@@ -36,14 +43,31 @@ export default function ParagraphButtons({ items, active, playing, onPlay }: Pro
       const target = event.target;
       if (!(target instanceof Element)) return;
       if (target.matches('companion-reader')) {
+        clearPreview();
         clearTimeout(hide);
         return;
       }
       const item = event.composedPath().find((node): node is HTMLElement => node instanceof HTMLElement && readable.has(node));
+      if (event instanceof PointerEvent) {
+        cancelAnimationFrame(frame);
+        if (item && !event.buttons && event.pointerType !== 'touch') frame = requestAnimationFrame(() => preview(item, event));
+        else clearPreview();
+      }
       show(item);
     }
     const { signal } = events;
     document.addEventListener('pointermove', enter, { signal });
+    for (const type of ['pointerleave', 'pointercancel']) document.addEventListener(type, clearPreview, { signal });
+    document.addEventListener(
+      'selectionchange',
+      () => {
+        if (!window.getSelection()?.isCollapsed) clearPreview();
+      },
+      { signal },
+    );
+    window.addEventListener('resize', clearPreview, { signal });
+    window.addEventListener('scroll', clearPreview, { signal, capture: true });
+    window.addEventListener('blur', clearPreview, { signal });
     document.addEventListener('focusin', enter, { signal });
     document.addEventListener(
       'keydown',
@@ -57,6 +81,7 @@ export default function ParagraphButtons({ items, active, playing, onPlay }: Pro
     );
     return () => {
       events.abort();
+      clearPreview();
       clearTimeout(hide);
       for (const item of added) if (item.tabIndex === 0) item.removeAttribute('tabindex');
     };

@@ -1,19 +1,72 @@
-import { AudioLines, Check, ChevronDown, ChevronUp, Crosshair, GripVertical, History, Pause, Play, RotateCcw, Settings, Square, X } from 'lucide-react';
-import { type MouseEvent as ReactMouseEvent, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
+import {
+  ArrowLeft,
+  AudioLines,
+  Check,
+  ChevronDown,
+  ChevronUp,
+  Crosshair,
+  Download,
+  GripVertical,
+  History,
+  Info,
+  Keyboard,
+  LoaderCircle,
+  Pause,
+  Play,
+  RotateCcw,
+  Settings,
+  Square,
+  X,
+} from 'lucide-react';
+import { type MouseEvent as ReactMouseEvent, type ReactNode, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import daniel from './daniel.svg';
-import { type Bookmark, forget, pageUrl, readHistory, remember } from './history';
+import { type Bookmark, forget, listeningClock, listeningTime, pageUrl, readHistory, remember } from './history';
 import karen from './karen.svg';
 import { aiVoices } from './kokoro';
-import { articleBlocks, capture, clickedWord, highlights, type HighlightStyle, highlightStyles, type Passage, readingBlocks, selectionRange } from './page';
+import { animated, articleBlocks, capture, clickedWord, highlights, type HighlightStyle, highlightStyles, type Passage, readHighlight, readingBlocks, selectionRange } from './page';
 import ParagraphButtons from './ParagraphButtons';
-import { move, readAnchor, restore, snap } from './position';
-import { control, extension, hasAI, installAI, localVoices, removeAI, setAIRate, speak, warmAI, wordAt } from './speech';
+import { move, placeSettings, readAnchor, restore, snap } from './position';
+import { type Bindings, defaults as defaultBindings, playbackAction as matchShortcut, readBindings } from './shortcuts';
+import ShortcutSettings from './ShortcutSettings';
+import { control, extension, hasAI, installAI, localVoices, removeAI, setAIRate, speak, type SpeechEvent, warmAI, wordAt } from './speech';
 import { type Colors, defaults, foreground, readColors, themeStyle } from './theme';
 
 const speedRange = { min: 0.5, max: 3, step: 0.05 };
+const settingsSections = ['Voice', 'Reading', 'Player'] as const;
 const sample = 'By the time the train reached the coast, the fog had lifted. Beyond the glass, the sea was a sheet of silver.';
 type Props = { close: () => void; request: number; range?: Range };
 type Reading = { passage?: Passage; index: number; start?: number; preview?: string };
+
+function ReadingOption({ id, label, hint, children }: { id: string; label: string; hint: string; children: ReactNode }) {
+  const [dismissed, setDismissed] = useState(false);
+  return (
+    <div className="reading-option">
+      <label htmlFor={id}>{label}</label>
+      <button
+        className="setting-info"
+        aria-label={`About ${label}`}
+        aria-describedby={`${id}-hint`}
+        onPointerEnter={() => setDismissed(false)}
+        onFocus={() => setDismissed(false)}
+        onKeyDown={(event) => {
+          if (event.key === 'Escape' && !dismissed) {
+            event.preventDefault();
+            setDismissed(true);
+          }
+        }}
+      >
+        <Info size={13} />
+      </button>
+      <span role="tooltip" id={`${id}-hint`} hidden={dismissed}>
+        {hint}
+      </span>
+      <span className="reading-picker">
+        {children}
+        <ChevronDown size={15} aria-hidden="true" />
+      </span>
+    </div>
+  );
+}
 
 function dismissBackdrop(event: ReactMouseEvent<HTMLDialogElement>) {
   const dialog = event.currentTarget;
@@ -31,15 +84,22 @@ export default function App({ close, request, range }: Props) {
   const [removing, setRemoving] = useState(false);
   const [voiceError, setVoiceError] = useState('');
   const [voice, setVoice] = useState('');
+  const preferredVoice = useRef<string | undefined>(undefined);
   const [colors, setColors] = useState(defaults);
   const settings = useRef<HTMLDialogElement>(null);
-  const historyDialog = useRef<HTMLDialogElement>(null);
+  const [section, setSection] = useState<(typeof settingsSections)[number]>('Voice');
+  const [detail, setDetail] = useState<'history' | 'shortcuts'>();
+  const [bindings, setBindings] = useState(defaultBindings);
+  const activeSection = detail ?? section;
+  const [historyError, setHistoryError] = useState('');
   const [history, setHistory] = useState<Bookmark[]>();
   const [bookmark, setBookmark] = useState<Bookmark>();
   const pending = useRef<Bookmark | undefined>(undefined);
+  const lastSaved = useRef<Bookmark | undefined>(undefined);
+  const [clock] = useState(listeningClock);
+  const [finished, setFinished] = useState(false);
   const [focusMode, setFocusMode] = useState(false);
-  const [karaoke, setKaraoke] = useState(true);
-  const [highlight, setHighlight] = useState<HighlightStyle>('Background');
+  const [highlight, setHighlight] = useState<HighlightStyle>('Glide');
   const [sleep, setSleep] = useState<{ value: string; until?: number; last?: HTMLElement }>();
   const marker = useRef<HTMLDivElement>(null);
   const anchor = useRef<ReturnType<typeof readAnchor>>(undefined);
@@ -51,7 +111,7 @@ export default function App({ close, request, range }: Props) {
   const hoverTimer = useRef<number | undefined>(undefined);
   const trail = useRef<{ time: number; reading: Reading }[]>([]);
   const pausedAt = useRef(0);
-  const pendingMacRate = useRef(false);
+  const restartOnResume = useRef(false);
   const [rate, setRate] = useState(1);
   const [draftRate, setDraftRate] = useState<number>();
   const [reading, setReading] = useState<Reading>();
@@ -61,7 +121,7 @@ export default function App({ close, request, range }: Props) {
   const [error, setError] = useState('');
   const panel = useRef<HTMLDivElement>(null);
   const marks = useRef<ReturnType<typeof highlights> | null>(null);
-  const progress = useRef<HTMLProgressElement>(null);
+  const [spoken, setSpoken] = useState<Reading>();
   const drag = useRef<{ x: number; y: number } | null>(null);
   const passage = reading?.passage;
   const active = passage?.target instanceof HTMLElement ? passage.target : undefined;
@@ -69,17 +129,21 @@ export default function App({ close, request, range }: Props) {
   const position = active ? flow.indexOf(active) : -1;
   const line = reading && passage?.lines[reading.index];
   const playing = !!reading && !paused;
-  const collapsed = manualCollapse || (idle && minimize && playing && !!passage && !engaged);
+  const quiet = idle && playing && !!passage && !engaged;
+  const collapsed = manualCollapse || (quiet && minimize);
   const speaker = reading?.preview ?? voice;
+  const StatusIcon = finished ? Check : AudioLines;
   const rateForSpeech = useEffectEvent(() => rate);
 
-  function flushBookmark() {
+  const flushBookmark = useCallback(() => {
     const entry = pending.current;
     if (!entry) return;
-    pending.current = undefined;
+    const elapsed = clock.take();
+    if (!elapsed && entry === lastSaved.current) return;
+    lastSaved.current = entry;
     setBookmark(entry);
-    void remember(entry).catch((reason: unknown) => setError(String(reason)));
-  }
+    void remember(entry, elapsed).catch((reason: unknown) => setError(String(reason)));
+  }, [clock]);
 
   useEffect(() => {
     const timer = window.setInterval(flushBookmark, 2000);
@@ -88,13 +152,19 @@ export default function App({ close, request, range }: Props) {
       clearTimeout(hoverTimer.current);
       flushBookmark();
     };
-  }, []);
+  }, [flushBookmark]);
 
   useEffect(() => {
-    if (!playing || engaged || !minimize) return;
+    if (!playing || engaged) return;
     const timer = window.setTimeout(() => setIdle(true), 4500);
     return () => clearTimeout(timer);
-  }, [playing, engaged, minimize]);
+  }, [playing, engaged]);
+
+  useEffect(() => {
+    if (!finished) return;
+    const timer = window.setTimeout(() => setFinished(false), 3000);
+    return () => clearTimeout(timer);
+  }, [finished]);
 
   useEffect(() => {
     const mask = shade.current;
@@ -116,10 +186,6 @@ export default function App({ close, request, range }: Props) {
     };
   }, [focusMode, passage, active, selectionBlock]);
 
-  useEffect(() => {
-    if (history && settings.current?.open) historyDialog.current?.showModal();
-  }, [history]);
-
   function save(key: string, value: string | number) {
     if (extension) {
       chrome.storage.local.set({ [key]: value }).catch((reason: unknown) => setError(String(reason)));
@@ -129,12 +195,16 @@ export default function App({ close, request, range }: Props) {
   }
 
   function stop(message = '') {
+    clock.end();
     flushBookmark();
-    pendingMacRate.current = false;
+    pending.current = undefined;
+    restartOnResume.current = false;
+    setFinished(false);
     setSelectionBlock(undefined);
     trail.current = [];
     setIdle(false);
     setReading(undefined);
+    setSpoken(undefined);
     setPaused(false);
     setFollowing(true);
     setError(message);
@@ -186,9 +256,11 @@ export default function App({ close, request, range }: Props) {
     if (!next) {
       const elapsed = performance.now() - pausedAt.current;
       for (const point of trail.current) point.time += elapsed;
-      if (pendingMacRate.current) return continueMac();
+      if (restartOnResume.current) return continueFromWord();
+      clock.resume();
     } else {
       pausedAt.current = performance.now();
+      clock.pause();
       flushBookmark();
     }
     setIdle(false);
@@ -197,7 +269,7 @@ export default function App({ close, request, range }: Props) {
   const mediaPause = useEffectEvent(syncPause);
   function toggle() {
     if (reading) {
-      if (!paused || !pendingMacRate.current) control(paused ? 'resume' : 'pause');
+      if (!paused || !restartOnResume.current) control(paused ? 'resume' : 'pause');
       syncPause(!paused);
     } else if (!selection && bookmark && bookmark.percent < 100 && bookmark.url === pageUrl()) {
       resume(bookmark);
@@ -221,17 +293,17 @@ export default function App({ close, request, range }: Props) {
       try {
         const [installed, ready] = await Promise.all([localVoices(), hasAI()]);
         const preferences: Record<string, unknown> = extension
-          ? await chrome.storage.local.get(['voice', 'speed', 'background', 'accent', 'focusMode', 'minimize', 'karaoke', 'highlight', 'playerAnchor'])
+          ? await chrome.storage.local.get(['voice', 'speed', 'background', 'accent', 'focusMode', 'minimize', 'highlightStyle', 'karaoke', 'highlight', 'playerAnchor'])
           : localStorage;
         if (!mounted) return;
         const available = ['Karen', 'Daniel'].filter((name) => installed.includes(name));
-        if (ready) available.push(...aiVoices);
+        if (ready) available.unshift(...aiVoices);
         setVoices(available);
-        setVoice(available.find((name) => name === preferences.voice) ?? available[0] ?? '');
+        preferredVoice.current = available.find((name) => name === preferences.voice);
+        setVoice(preferredVoice.current ?? available[0] ?? '');
         setColors(readColors(preferences.background, preferences.accent));
         setFocusMode(preferences.focusMode === 'on');
-        setKaraoke(preferences.karaoke !== 'off');
-        setHighlight(highlightStyles.find((style) => style === preferences.highlight) ?? 'Background');
+        setHighlight(readHighlight(preferences));
         anchor.current = readAnchor(preferences.playerAnchor);
         if (panel.current && !drag.current) restore(panel.current, anchor.current);
         setMinimize(preferences.minimize !== 'off');
@@ -274,13 +346,51 @@ export default function App({ close, request, range }: Props) {
     stop();
     setReading(next);
   });
+  useEffect(() => {
+    function restoreBindings(value: unknown) {
+      try {
+        setBindings(readBindings(value));
+      } catch (reason) {
+        setError(String(reason));
+      }
+    }
+    if (!extension) {
+      restoreBindings(localStorage.getItem('playbackShortcuts'));
+      return;
+    }
+    let current = true;
+    const changed = (changes: Record<string, chrome.storage.StorageChange>) => {
+      if (changes.playbackShortcuts) {
+        current = false;
+        restoreBindings(changes.playbackShortcuts.newValue);
+      }
+    };
+    chrome.storage.local.onChanged.addListener(changed);
+    void chrome.storage.local.get('playbackShortcuts').then(
+      (data) => {
+        if (current) restoreBindings(data.playbackShortcuts);
+      },
+      (reason: unknown) => setError(String(reason)),
+    );
+    return () => {
+      current = false;
+      chrome.storage.local.onChanged.removeListener(changed);
+    };
+  }, []);
+
+  async function saveBindings(next: Bindings) {
+    const playbackShortcuts = JSON.stringify(next);
+    if (extension) await chrome.storage.local.set({ playbackShortcuts });
+    else localStorage.setItem('playbackShortcuts', playbackShortcuts);
+    setBindings(next);
+  }
+
   const shortcut = useEffectEvent((event: KeyboardEvent) => {
-    const target = event.target;
-    if (!voice || event.defaultPrevented || !event.altKey || !event.shiftKey || event.ctrlKey || event.metaKey || settings.current?.open) return;
-    if (target instanceof HTMLElement && (target.isContentEditable || target.closest('input,textarea,select,[role="textbox"]'))) return;
-    if (event.code === 'KeyP') {
+    if (!voice || settings.current?.open) return;
+    const action = matchShortcut(event, bindings);
+    if (action === 'Play or pause') {
       if (!event.repeat) toggle();
-    } else if (event.code === 'ArrowLeft' && trail.current.length) {
+    } else if (action === 'Back 5 seconds' && trail.current.length) {
       const cutoff = (paused ? pausedAt.current : performance.now()) - 5000;
       const points = trail.current;
       while (points.length > 1 && points[points.length - 1].time > cutoff) points.pop();
@@ -290,8 +400,8 @@ export default function App({ close, request, range }: Props) {
       setReading(point.reading);
       setPaused(false);
       setFollowing(true);
-    } else if (event.code === 'ArrowUp' || event.code === 'ArrowDown') {
-      changeRate(Math.min(3, Math.max(0.5, Number((rate + (event.code === 'ArrowUp' ? 0.05 : -0.05)).toFixed(2)))));
+    } else if (action === 'Increase speed' || action === 'Decrease speed') {
+      changeRate(Math.min(3, Math.max(0.5, Number((rate + (action === 'Increase speed' ? 0.05 : -0.05)).toFixed(2)))));
     } else return;
     event.preventDefault();
   });
@@ -303,6 +413,7 @@ export default function App({ close, request, range }: Props) {
     const { signal } = events;
     let timer: number | undefined;
     function refresh() {
+      decoration.clearPreview();
       if (timer !== undefined) return;
       timer = window.setTimeout(() => {
         timer = undefined;
@@ -327,7 +438,12 @@ export default function App({ close, request, range }: Props) {
         clearTimeout(clickTimer);
         // Give double-click word selection priority over a playback jump.
         const next = findWord(event);
-        if (next) clickTimer = window.setTimeout(() => jump(next), 220);
+        if (next) {
+          clickTimer = window.setTimeout(() => {
+            decoration.clearPreview();
+            jump(next);
+          }, 220);
+        }
       },
       { signal },
     );
@@ -349,20 +465,30 @@ export default function App({ close, request, range }: Props) {
     }
     const resize = new ResizeObserver(fit);
     resize.observe(element);
+    const dialog = settings.current!;
+    const dock = () => placeSettings(element, dialog);
+    const settingsResize = new ResizeObserver(dock);
+    settingsResize.observe(dialog);
+    settingsResize.observe(element);
+    const movement = new MutationObserver(dock);
+    movement.observe(element, { attributes: true, attributeFilter: ['style'] });
     window.addEventListener('resize', fit, { signal });
+    window.addEventListener('resize', dock, { signal });
     return () => {
       events.abort();
       clearTimeout(clickTimer);
       clearTimeout(timer);
       resize.disconnect();
+      settingsResize.disconnect();
+      movement.disconnect();
       observer.disconnect();
       decoration.dispose();
     };
   }, []);
 
   useEffect(() => {
-    marks.current?.configure(colors.accent, foreground(colors.accent), highlight, karaoke);
-  }, [colors.accent, highlight, karaoke]);
+    marks.current?.configure(colors.accent, foreground(colors.accent), highlight);
+  }, [colors.accent, highlight]);
 
   const advance = useEffectEvent(() => {
     if (reading && passage && reading.index + 1 < passage.lines.length) {
@@ -378,6 +504,7 @@ export default function App({ close, request, range }: Props) {
         if (entry && entry.url === pageUrl()) pending.current = { ...entry, percent: 100 };
       }
       stop();
+      if (active) setFinished(true);
     }
   });
   const followWord = useEffectEvent((start: number, end: number) => {
@@ -392,6 +519,7 @@ export default function App({ close, request, range }: Props) {
     if (points.length > 300) points.shift();
     const url = pageUrl();
     if (!url || flow !== article || position < 0) return;
+    if (!paused) clock.word();
     const fraction = (reading.index + end / line.text.length) / passage.lines.length;
     const percent = Math.min(99, Math.round(((position + fraction) / article.length) * 100));
     pending.current = { url, title: document.title.slice(0, 160) || location.hostname, block: position, index: reading.index, start, length: line.text.length, percent, updated: Date.now() };
@@ -433,33 +561,41 @@ export default function App({ close, request, range }: Props) {
     }
   });
   const playbackError = useEffectEvent((message: string) => stop(message));
+  const handoff = useEffectEvent(() => {
+    if (!passage) return stop();
+    restartOnResume.current = true;
+    syncPause(true);
+  });
   useEffect(() => {
     if (!reading || !speaker) return;
+    restartOnResume.current = false;
     let live = true;
     let heard = false;
     const offset = reading.start ?? 0;
     const text = line?.text.slice(offset) ?? (aiVoices.includes(speaker) ? 'The sea was a sheet of silver.' : sample);
-    if (progress.current) {
-      if (aiVoices.includes(speaker)) progress.current.removeAttribute('value');
-      else progress.current.value = reading.index / (passage?.lines.length ?? 1);
-    }
     marks.current?.clear();
-    const onEvent = (event: chrome.tts.TtsEvent) => {
+    const onEvent = (event: SpeechEvent) => {
       if (!live) return;
+      if (event.type === 'handoff') {
+        live = false;
+        clock.end();
+        return handoff();
+      }
       if (event.type === 'pause' || event.type === 'resume') return mediaPause(event.type === 'pause');
       if (event.type === 'word' && event.charIndex !== undefined) {
         const cue = aiVoices.includes(speaker) && event.length ? { start: event.charIndex, end: event.charIndex + event.length } : wordAt(text, event.charIndex, event.length);
         if (!cue) return;
+        if (!heard && aiVoices.includes(speaker)) setSpoken(reading);
         heard = true;
         cue.start += offset;
         cue.end += offset;
-        if (progress.current) progress.current.value = (reading.index + cue.end / (line?.text.length ?? text.length)) / (passage?.lines.length ?? 1);
         if (passage && line) {
           if (!marks.current?.paint(passage, line, cue)) return playbackError('The page changed. Select the text again.');
           followWord(cue.start, cue.end);
         }
       } else if (event.type === 'end') {
         live = false;
+        clock.end();
         if (!heard && /[a-z]/i.test(text)) playbackError('No word timing. Try the other voice.');
         else advance();
       } else if (['error', 'cancelled', 'interrupted'].includes(event.type)) {
@@ -469,21 +605,23 @@ export default function App({ close, request, range }: Props) {
       }
     };
     const speed = rateForSpeech();
-    const cancel = speak(text, speaker, speed, onEvent, upcoming(speed), pauseAfter());
+    const cancel = speak(text, speaker, speed, onEvent, upcoming(speed), pauseAfter(), offset ? line?.text : undefined);
     return () => {
+      clock.end();
       if (!live) return;
       live = false;
       cancel?.();
     };
-  }, [reading, line, passage, speaker]);
+  }, [reading, line, passage, speaker, clock]);
 
   function restart() {
-    pendingMacRate.current = false;
+    restartOnResume.current = false;
     setPaused(false);
     if (reading) setReading({ ...reading, start: 0 });
   }
   function choose(name: string) {
     clearTimeout(hoverTimer.current);
+    preferredVoice.current = name;
     setVoice(name);
     save('voice', name);
     if (passage) restart();
@@ -492,8 +630,8 @@ export default function App({ close, request, range }: Props) {
       setReading({ index: 0 });
     }
   }
-  function continueMac() {
-    pendingMacRate.current = false;
+  function continueFromWord() {
+    restartOnResume.current = false;
     if (!reading) return;
     const last = trail.current.at(-1)?.reading;
     setReading(last?.passage === passage && last?.index === reading.index ? { ...last } : { ...reading });
@@ -505,8 +643,8 @@ export default function App({ close, request, range }: Props) {
     setRate(speed);
     save('speed', speed);
     if (aiVoices.includes(speaker)) setAIRate(speed, lookAhead(speed));
-    else if (paused) pendingMacRate.current = true;
-    else continueMac();
+    else if (paused) restartOnResume.current = true;
+    else continueFromWord();
   }
   function changeColors(next: Colors) {
     setColors(next);
@@ -520,14 +658,19 @@ export default function App({ close, request, range }: Props) {
     try {
       await installAI(setDownload);
       setError('');
-      setVoices((current) => [...new Set([...(current ?? []), ...aiVoices])]);
-      if (!voice) setVoice(aiVoices[0]);
+      setVoices((current) => [...new Set([...aiVoices, ...(current ?? [])])]);
     } catch (reason) {
       setVoiceError(reason instanceof Error ? reason.message : String(reason));
     } finally {
       setDownload(undefined);
     }
   }
+  const aiReady = !!voices?.includes(aiVoices[0]);
+  const macVoices = voices?.filter((name) => !aiVoices.includes(name)) ?? [];
+  useEffect(() => {
+    if (aiReady && !reading && !preferredVoice.current) setVoice(aiVoices[0]);
+  }, [aiReady, reading]);
+
   async function removeVoices() {
     setVoiceError('');
     setRemoving(true);
@@ -539,7 +682,8 @@ export default function App({ close, request, range }: Props) {
       if (aiVoices.includes(voice)) {
         const fallback = remaining[0] ?? '';
         setVoice(fallback);
-        save('voice', fallback);
+        preferredVoice.current = undefined;
+        save('voice', '');
       }
     } catch (reason) {
       setVoiceError(`Could not remove voices. ${String(reason)}`);
@@ -560,24 +704,27 @@ export default function App({ close, request, range }: Props) {
     if (reading?.preview) stop();
   }
   async function showHistory() {
+    setHistory(undefined);
+    setHistoryError('');
     try {
       flushBookmark();
       const entries = await readHistory();
       setHistory(entries);
       setBookmark(entries.find((entry) => entry.url === pageUrl()));
     } catch (reason) {
-      setVoiceError(String(reason));
+      setHistoryError(String(reason));
     }
   }
   async function clearHistory() {
+    setHistoryError('');
     try {
       await forget(history ?? []);
+      clock.take();
       pending.current = undefined;
       setHistory([]);
       setBookmark(undefined);
     } catch (reason) {
-      historyDialog.current?.close();
-      setVoiceError(String(reason));
+      setHistoryError(String(reason));
     }
   }
   const canResume = bookmark && bookmark.percent < 100 && bookmark.url === pageUrl();
@@ -587,14 +734,41 @@ export default function App({ close, request, range }: Props) {
   const action = reading ? playbackAction : idleAction;
   const speed = draftRate ?? rate;
   const emptyMessage = !reading && !selection && !items.length ? 'Select text to start reading.' : '';
-  const message = error || (voices?.length === 0 ? 'Open Settings to download AI voices or install Karen or Daniel on your Mac.' : emptyMessage);
+  const message = error || (voices?.length === 0 ? 'Open Settings to download Kokoro AI voices.' : emptyMessage);
+  function voiceButton(name: string) {
+    return (
+      <button
+        key={name}
+        aria-pressed={name === voice}
+        disabled={removing}
+        onPointerEnter={(event) => {
+          if (event.pointerType === 'mouse') preview(name);
+        }}
+        onPointerLeave={cancelPreview}
+        onClick={() => choose(name)}
+      >
+        {aiVoices.includes(name) && <img src={name === 'Heart' ? karen : daniel} alt="" draggable={false} />}
+        {name}
+        {name === voice && <Check aria-hidden="true" />}
+      </button>
+    );
+  }
   return (
     <div style={themeStyle(colors)}>
       {focusMode && passage && <div aria-hidden="true" className="shade" ref={shade} />}
       <div ref={marker} className="karaoke" hidden aria-hidden="true" />
-      {voice && <ParagraphButtons items={items} active={active} playing={playing} onPlay={(item) => (item === active ? toggle() : start(item))} />}
+      {voice && (
+        <ParagraphButtons
+          items={items}
+          active={active}
+          playing={playing}
+          onPlay={(item) => (item === active ? toggle() : start(item))}
+          onPreview={(item, event) => (item && event && !settings.current?.open ? marks.current?.preview(item, event) : marks.current?.clearPreview())}
+        />
+      )}
       <div
         className="player"
+        data-quiet={quiet}
         role="region"
         aria-label="Companion reader"
         ref={panel}
@@ -640,8 +814,12 @@ export default function App({ close, request, range }: Props) {
             }}
           >
             <GripVertical size={15} />
-            <AudioLines size={20} />
-            <strong>Companion</strong>
+            {playing && aiVoices.includes(speaker) && spoken !== reading ? (
+              <LoaderCircle className="preparing" size={17} role="status" aria-label="Preparing speech" />
+            ) : (
+              <StatusIcon className="waveform" size={17} />
+            )}
+            <strong role="status">{finished ? 'Finished' : 'Companion'}</strong>
           </div>
           {collapsed && (
             <button className="primary" aria-label={action} onClick={toggle} disabled={!voice || (!reading && !selection && !items.length)}>
@@ -649,7 +827,16 @@ export default function App({ close, request, range }: Props) {
             </button>
           )}
           {!collapsed && (
-            <button title="Settings" aria-label="Settings" aria-haspopup="dialog" onClick={() => settings.current?.showModal()}>
+            <button
+              title="Settings"
+              aria-label="Settings"
+              aria-haspopup="dialog"
+              onClick={() => {
+                const dialog = settings.current!;
+                dialog.showModal();
+                placeSettings(panel.current!, dialog);
+              }}
+            >
               <Settings />
             </button>
           )}
@@ -661,12 +848,6 @@ export default function App({ close, request, range }: Props) {
           </button>
         </header>
         <div hidden={collapsed}>
-          {reading && <progress ref={progress} aria-label="Passage progress" max={1} />}
-          {reading && !paused && aiVoices.includes(speaker) && (
-            <div className="preparing" role="status">
-              Preparing speech…
-            </div>
-          )}
           <div className="transport">
             <button aria-label="Replay sentence" title="Replay sentence" disabled={!reading} onClick={restart}>
               <RotateCcw />
@@ -712,204 +893,195 @@ export default function App({ close, request, range }: Props) {
         </div>
         {message && <div role="alert">{message}</div>}
       </div>
-      <dialog ref={settings} closedby="any" onClick={dismissBackdrop} aria-labelledby="settings-title" onClose={cancelPreview} onKeyDown={(event) => event.stopPropagation()}>
+      <dialog
+        className="settings"
+        ref={settings}
+        closedby="any"
+        onClick={dismissBackdrop}
+        aria-labelledby="settings-title"
+        onClose={() => {
+          cancelPreview();
+          setDetail(undefined);
+        }}
+        onKeyDown={(event) => event.stopPropagation()}
+      >
         <div className="settings-title">
           <strong id="settings-title">Settings</strong>
           <button title="Close settings" aria-label="Close settings" onClick={() => settings.current?.close()}>
             <X />
           </button>
         </div>
-        {!voices && 'Loading voices…'}
-        {['Mac voices', 'Kokoro AI'].map((group) => {
-          const names = voices?.filter((name) => aiVoices.includes(name) === (group === 'Kokoro AI'));
-          if (!names?.length) return null;
-          return (
-            <div key={group} className="voices" role="group" aria-label={group}>
-              <span>{group}</span>
-              {names.map((name) => (
-                <button
-                  key={name}
-                  title={name}
-                  aria-label={name}
-                  aria-pressed={name === voice}
-                  disabled={removing}
-                  onPointerEnter={(event) => {
-                    if (event.pointerType === 'mouse') preview(name);
-                  }}
-                  onPointerLeave={cancelPreview}
-                  onClick={() => choose(name)}
-                >
-                  <img src={name === 'Karen' || name === 'Heart' ? karen : daniel} alt="" draggable={false} />
-                  {name === voice && <Check size={12} />}
-                </button>
-              ))}
-            </div>
-          );
-        })}
-        {voices?.includes(aiVoices[0]) && (
-          <div className="ai-storage">
-            <span>~94 MB</span>
-            <button disabled={removing} onClick={() => void removeVoices()}>
-              {removing ? 'Removing…' : 'Remove AI voices'}
-            </button>
-          </div>
-        )}
-        {voices && !voices.includes(aiVoices[0]) && (
-          <div className="ai-install">
-            <strong>Kokoro AI</strong>
-            <span>Two English voices. Works offline.</span>
-            <button disabled={download !== undefined} aria-live="polite" onClick={() => void addVoices()}>
-              {download === undefined ? 'Download voices · 94 MB' : `Downloading… ${download}%`}
-            </button>
-          </div>
-        )}
-        {voiceError && <div role="alert">{voiceError}</div>}
-        <label>
-          Sleep timer
-          <select
-            value={sleep?.value ?? 'off'}
-            onChange={({ target: { value } }) => {
-              if (value === 'off') setSleep(undefined);
-              else if (value === 'article') setSleep({ value, last: flow.at(-1) });
-              else setSleep({ value, until: Date.now() + Number(value) * 60000 });
-            }}
-          >
-            <option value="off">Off</option>
-            {[15, 30, 60].map((minutes) => (
-              <option key={minutes} value={minutes}>
-                {minutes} minutes
-              </option>
-            ))}
-            <option value="article">End of article</option>
-          </select>
-        </label>
-        <label>
-          Highlight
-          <select
-            value={highlight}
-            onChange={({ target }) => {
-              const style = highlightStyles[target.selectedIndex];
-              setHighlight(style);
-              save('highlight', style);
-            }}
-          >
-            {highlightStyles.map((style) => (
-              <option key={style}>{style}</option>
-            ))}
-          </select>
-        </label>
-        <label>
-          Karaoke
-          <input
-            type="checkbox"
-            checked={karaoke}
-            onChange={({ target }) => {
-              setKaraoke(target.checked);
-              save('karaoke', target.checked ? 'on' : 'off');
-            }}
-          />
-        </label>
-        <label>
-          Focus mode
-          <input
-            type="checkbox"
-            checked={focusMode}
-            onChange={({ target }) => {
-              setFocusMode(target.checked);
-              save('focusMode', target.checked ? 'on' : 'off');
-            }}
-          />
-        </label>
-        <label>
-          Auto-minimize
-          <input
-            type="checkbox"
-            checked={minimize}
-            onChange={({ target }) => {
-              setMinimize(target.checked);
-              save('minimize', target.checked ? 'on' : 'off');
-            }}
-          />
-        </label>
-        <button className="history-open" aria-haspopup="dialog" onClick={() => void showHistory()}>
-          <History />
-          Reading history
-        </button>
-        <details>
-          <summary>Keyboard shortcuts</summary>
-          <div>
-            Play or pause <kbd>⌥ ⇧ P</kbd>
-          </div>
-          <div>
-            Back 5 seconds <kbd>⌥ ⇧ ←</kbd>
-          </div>
-          <div>
-            Speed <kbd>⌥ ⇧ ↑ / ↓</kbd>
-          </div>
-        </details>
-        {(['background', 'accent'] as const).map((key) => (
-          <label key={key}>
-            {key === 'background' ? 'Background' : 'Accent'}
-            <input type="color" value={colors[key]} onChange={(event) => changeColors({ ...colors, [key]: event.target.value })} />
-          </label>
-        ))}
-        <button className="reset" onClick={() => changeColors(defaults)}>
-          Reset colors
-        </button>
-      </dialog>
-      <dialog
-        className="history"
-        closedby="any"
-        onClick={dismissBackdrop}
-        ref={historyDialog}
-        aria-labelledby="history-title"
-        onClose={() => setHistory(undefined)}
-        onKeyDown={(event) => event.stopPropagation()}
-      >
-        <div className="settings-title">
-          <strong id="history-title">Reading history</strong>
-          <button aria-label="Close history" onClick={() => historyDialog.current?.close()}>
-            <X />
-          </button>
-        </div>
-        {!history?.length && <p>{pageUrl() ? 'Pages you listen to will appear here. Selected text stays private.' : 'History is off for this page.'}</p>}
-        {history?.map((entry) => {
-          const label = (
-            <>
-              <span>
-                {entry.title}
-                <small>{new URL(entry.url).hostname}</small>
-              </span>
-              <b>{entry.percent}%</b>
-            </>
-          );
-          if (entry.url !== pageUrl())
-            return (
-              <a key={entry.url} className="entry" href={entry.url} target="_blank" rel="noreferrer">
-                {label}
-              </a>
-            );
-          return (
+        <div className="settings-nav" role="group" aria-label="Settings section">
+          {settingsSections.map((name) => (
             <button
-              key={entry.url}
-              className="entry"
-              disabled={!voice}
+              key={name}
+              aria-pressed={activeSection === name}
               onClick={() => {
-                historyDialog.current?.close();
-                settings.current?.close();
-                if (entry.percent === 100) start(article[0]);
-                else resume(entry);
+                cancelPreview();
+                setDetail(undefined);
+                setSection(name);
               }}
             >
-              {label}
+              {name}
             </button>
-          );
-        })}
-        {!!history?.length && (
-          <button className="reset" onClick={() => void clearHistory()}>
-            Clear history
+          ))}
+        </div>
+        <div className="settings-pages">
+          <section className="voice-page" inert={activeSection !== 'Voice'} aria-label="Voices">
+            {!voices && 'Loading voices…'}
+            {voices && (
+              <div className="ai-heading">
+                <AudioLines size={18} aria-hidden="true" />
+                <strong>Kokoro AI</strong>
+                <span>Recommended</span>
+              </div>
+            )}
+            {voices && !aiReady && (
+              <div className="ai-install">
+                <p>Listen offline with Heart or Michael. Change speed without restarting the sentence.</p>
+                <button disabled={download !== undefined} aria-live="polite" onClick={() => void addVoices()}>
+                  {download === undefined && <Download aria-hidden="true" />}
+                  {download === undefined ? 'Download voices · 94 MB' : `Downloading… ${download}%`}
+                </button>
+              </div>
+            )}
+            {aiReady && (
+              <>
+                <div className="voices" role="group" aria-label="Kokoro AI">
+                  {aiVoices.map(voiceButton)}
+                </div>
+                {!aiVoices.includes(voice) ? <p>Pick a Kokoro voice to switch.</p> : !passage && <p>Hover over a voice to hear it.</p>}
+              </>
+            )}
+            {!!macVoices.length && (
+              <div className="mac-voices" role="group" aria-label="Mac voices">
+                <span>Mac voices</span>
+                {macVoices.map(voiceButton)}
+              </div>
+            )}
+            {aiReady && (
+              <button className="ai-remove" disabled={removing} onClick={() => void removeVoices()}>
+                {removing ? 'Removing…' : 'Remove AI voices · 94 MB'}
+              </button>
+            )}
+          </section>
+          <section inert={activeSection !== 'Reading'} aria-label="Reading">
+            <ReadingOption id="sleep" label="Sleep timer" hint="Stop after a set time or when the article ends. Pauses count.">
+              <select
+                id="sleep"
+                value={sleep?.value ?? 'off'}
+                onChange={({ target: { value } }) => {
+                  if (value === 'off') setSleep(undefined);
+                  else if (value === 'article') setSleep({ value, last: flow.at(-1) });
+                  else setSleep({ value, until: Date.now() + Number(value) * 60000 });
+                }}
+              >
+                <option value="off">Off</option>
+                {[15, 30, 60].map((minutes) => (
+                  <option key={minutes} value={minutes}>
+                    {minutes} minutes
+                  </option>
+                ))}
+                <option value="article">End of article</option>
+              </select>
+            </ReadingOption>
+            <ReadingOption id="highlight" label="Highlight style" hint="Choose a moving marker or a static highlight for the word being read.">
+              <select
+                id="highlight"
+                name="highlight"
+                value={highlight}
+                onChange={({ target }) => {
+                  const style = highlightStyles[target.selectedIndex];
+                  setHighlight(style);
+                  save('highlightStyle', style);
+                }}
+              >
+                {highlightStyles.map((style) => (
+                  <option key={style} data-highlight={style} data-motion={animated(style) ? style : undefined}>
+                    {style}
+                  </option>
+                ))}
+              </select>
+            </ReadingOption>
+            <label>
+              Focus mode
+              <input
+                type="checkbox"
+                checked={focusMode}
+                onChange={({ target }) => {
+                  setFocusMode(target.checked);
+                  save('focusMode', target.checked ? 'on' : 'off');
+                }}
+              />
+            </label>
+            <p>Focus mode dims the page around the current paragraph.</p>
+          </section>
+          <section inert={activeSection !== 'Player'} aria-label="Player">
+            <label>
+              Auto-minimize
+              <input
+                type="checkbox"
+                checked={minimize}
+                onChange={({ target }) => {
+                  setMinimize(target.checked);
+                  save('minimize', target.checked ? 'on' : 'off');
+                }}
+              />
+            </label>
+            <p>Collapse the player while listening. Hover to bring it back.</p>
+            {(['background', 'accent'] as const).map((key) => (
+              <label key={key}>
+                {key === 'background' ? 'Background' : 'Accent'}
+                <input type="color" value={colors[key]} onChange={(event) => changeColors({ ...colors, [key]: event.target.value })} />
+              </label>
+            ))}
+            <button className="reset" onClick={() => changeColors(defaults)}>
+              Reset colors
+            </button>
+          </section>
+          {detail === 'shortcuts' && <ShortcutSettings bindings={bindings} onSave={saveBindings} />}
+          {detail === 'history' && (
+            <section id="history" aria-labelledby="history-title">
+              <strong id="history-title">Reading history</strong>
+              {historyError && <p role="alert">{historyError}</p>}
+              {!history && !historyError && <p role="status">Loading history…</p>}
+              {history?.length === 0 && <p>{pageUrl() ? 'Pages you listen to will appear here. Selected text stays private.' : 'History is off for this page.'}</p>}
+              {history?.map((entry) => (
+                <a key={entry.url} className="entry" title={entry.title} href={entry.url} target="_blank" rel="noreferrer">
+                  <span>{entry.title}</span>
+                  {entry.listenedMs !== undefined && <small title="Time read">{listeningTime(entry.listenedMs)}</small>}
+                </a>
+              ))}
+              {!!history?.length && (
+                <button className="reset" onClick={() => void clearHistory()}>
+                  Clear history
+                </button>
+              )}
+            </section>
+          )}
+        </div>
+        {voiceError && <div role="alert">{voiceError}</div>}
+        {(
+          [
+            { id: 'history', label: 'Reading history', icon: History },
+            { id: 'shortcuts', label: 'Keyboard shortcuts', icon: Keyboard },
+          ] as const
+        ).map(({ id, label, icon: Icon }) => (
+          <button
+            key={id}
+            className="settings-action"
+            aria-expanded={detail === id}
+            aria-controls={id}
+            onClick={() => {
+              cancelPreview();
+              setDetail(detail === id ? undefined : id);
+              if (id === 'history' && detail !== id) void showHistory();
+            }}
+          >
+            {detail === id ? <ArrowLeft /> : <Icon />}
+            {detail === id ? `Back to ${section}` : label}
           </button>
-        )}
+        ))}
       </dialog>
     </div>
   );

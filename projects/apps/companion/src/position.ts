@@ -29,6 +29,30 @@ export function move(player: HTMLElement, x: number, y: number) {
   player.style.top = `${Math.max(inset, Math.min(y, innerHeight - player.offsetHeight - inset))}px`;
 }
 
+export function placeSettings(player: HTMLElement, dialog: HTMLDialogElement) {
+  if (!dialog.open) return;
+  const box = player.getBoundingClientRect();
+  const above = box.top >= innerHeight - box.bottom;
+  const left = box.left >= innerWidth - box.right;
+  const room = (above ? box.top : innerHeight - box.bottom) - inset;
+  const sideRoom = (left ? box.left : innerWidth - box.right) - inset;
+  const horizontal = sideRoom >= dialog.offsetWidth;
+  // In a narrow viewport, scroll the settings instead of covering the player.
+  if (!horizontal && room >= 180) dialog.style.maxHeight = `${room}px`;
+  else dialog.style.removeProperty('max-height');
+  const { offsetWidth: width, offsetHeight: height } = dialog;
+  let x = left ? box.right - width : box.left;
+  let y = above ? box.top - height : box.bottom;
+  let side = above ? 'above' : 'below';
+  if (horizontal && room < height) {
+    side = left ? 'left' : 'right';
+    x = left ? box.left - width : box.right;
+    y = above ? box.bottom - height : box.top;
+  }
+  dialog.dataset.side = side;
+  move(dialog, x, y);
+}
+
 export function restore(player: HTMLElement, anchor?: Anchor) {
   if (!anchor) {
     player.style.removeProperty('left');

@@ -84,7 +84,9 @@ export async function localVoices() {
 let port: chrome.runtime.Port | undefined;
 let previewAI = false;
 
-export function speak(text: string, voiceName: string, rate: number, onEvent: (event: chrome.tts.TtsEvent) => void, ahead: string[] = [], pauseMs = 0) {
+export type SpeechEvent = chrome.tts.TtsEvent | { type: 'handoff' };
+
+export function speak(text: string, voiceName: string, rate: number, onEvent: (event: SpeechEvent) => void, ahead: string[] = [], pauseMs = 0, source?: string) {
   if (extension) {
     const connection = chrome.runtime.connect({ name: 'companion-speech' });
     port = connection;
@@ -98,21 +100,21 @@ export function speak(text: string, voiceName: string, rate: number, onEvent: (e
       release();
       onEvent({ type: 'interrupted', errorMessage: chrome.runtime.lastError?.message });
     });
-    connection.onMessage.addListener((event: chrome.tts.TtsEvent) => {
-      if (['end', 'error', 'interrupted', 'cancelled'].includes(event.type)) {
+    connection.onMessage.addListener((event: SpeechEvent) => {
+      if (['end', 'error', 'interrupted', 'cancelled', 'handoff'].includes(event.type)) {
         release();
         connection.disconnect();
       }
       onEvent(event);
     });
-    connection.postMessage({ action: 'speak', text, voice: voiceName, rate, ahead, pauseMs });
+    connection.postMessage({ action: 'speak', text, voice: voiceName, rate, ahead, pauseMs, source });
     return () => {
       release();
       connection.disconnect();
     };
   }
   previewAI = aiVoices.includes(voiceName);
-  if (previewAI) return playAI(text, voiceName, rate, onEvent, ahead, pauseMs).stop;
+  if (previewAI) return playAI(text, voiceName, rate, onEvent, ahead, pauseMs, source).stop;
   const voice = speechSynthesis.getVoices().find((v) => v.localService && v.name === voiceName);
   if (!voice) return onEvent({ type: 'error', errorMessage: 'Choose an installed English voice.' });
   const utterance = new SpeechSynthesisUtterance(text);

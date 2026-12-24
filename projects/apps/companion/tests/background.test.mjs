@@ -17,6 +17,23 @@ await import('../public/background.js');
 
 const karen = { voiceName: 'Karen', remote: false, eventTypes: ['word', 'end'] };
 
+test('reports the Chrome selection binding and opens only the extension shortcut manager', async (t) => {
+  chrome.commands.getAll = async () => [
+    { name: 'other', shortcut: 'Alt+Q' },
+    { name: 'read-selection', shortcut: 'Alt+Shift+Y' },
+  ];
+  const create = t.mock.fn(async () => ({}));
+  chrome.tabs = { create };
+  t.after(() => {
+    delete chrome.commands.getAll;
+    delete chrome.tabs;
+  });
+  const request = (type) => new Promise((resolve) => runtime.onMessage.emit({ type }, { tab: {} }, resolve));
+  assert.deepEqual(await request('selection-shortcut'), { shortcut: 'Alt+Shift+Y' });
+  assert.deepEqual(await request('edit-selection-shortcut'), { opened: true });
+  assert.deepEqual(create.mock.calls[0].arguments, [{ url: 'chrome://extensions/shortcuts' }]);
+});
+
 test('warmup leaves the AI owner connected and only that owner can update the live rate', async (t) => {
   const audio = [];
   function port(name) {
@@ -46,7 +63,7 @@ test('warmup leaves the AI owner connected and only that owner can update the li
   });
   const reader = port('companion-speech');
   runtime.onConnect.emit(reader);
-  const request = { action: 'speak', voice: 'Heart', text: 'One', rate: 1, ahead: [], pauseMs: 250 };
+  const request = { action: 'speak', voice: 'Heart', text: 'One', source: 'Start One', rate: 1, ahead: [], pauseMs: 250 };
   reader.onMessage.emit(request);
   const rate = { action: 'rate', rate: 2, ahead: ['Two', 'Three'] };
   reader.onMessage.emit(rate);
@@ -123,7 +140,7 @@ test('closing an old bubble cannot stop the new tab or deliver stale word events
   first.onDisconnect.emit();
   spoken[0].onEvent({ type: 'word', charIndex: 3 });
   spoken[1].onEvent({ type: 'word', charIndex: 0 });
-  assert.deepEqual(events, [{ type: 'word', charIndex: 0 }]);
+  assert.deepEqual(events, [{ type: 'handoff' }, { type: 'word', charIndex: 0 }]);
   assert.equal(stops, 1);
   second.onDisconnect.emit();
   assert.equal(stops, 2);

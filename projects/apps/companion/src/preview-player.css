@@ -1,0 +1,19 @@
+.sample ~ * .karaoke {
+  display: none;
+}
+:host {
+  --surface: light-dark(#fff, #101726);
+  --well: light-dark(#eef1f6, #202b3e);
+  --ink: light-dark(#172031, #f4f6fb);
+  --subtle: light-dark(#576379, #a1aec3);
+  --rule: light-dark(#d2d9e4, #354056);
+  --accent: light-dark(#f8b937, #ffda82);
+  --on-accent: #101726;
+}
+.player,
+dialog,
+button,
+input,
+select {
+  color-scheme: var(--studio-scheme, dark);
+}

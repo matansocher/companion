@@ -9,26 +9,21 @@
   <body>
     <header>
       <strong>Companion <span>Studio</span></strong>
-      <div class="switcher">
-        <button id="prev" aria-label="Previous design">‹</button>
-        <select id="design" aria-label="Player design"></select>
-        <button id="next" aria-label="Next design">›</button>
-      </div>
-      <button id="compare">Compare all</button>
       <button class="theme">Light mode</button>
       <button id="toggle">Toggle reader</button>
+      <div class="motion-tools" role="group" aria-label="Highlight preview">
+        <label for="motion">Highlight style</label>
+        <div class="switcher">
+          <button id="previous-motion" aria-label="Previous highlight">‹</button>
+          <select id="motion"></select>
+          <button id="next-motion" aria-label="Next highlight">›</button>
+        </div>
+        <button id="sample" aria-pressed="false">Silent preview</button>
+      </div>
     </header>
-    <dialog aria-labelledby="gallery-title">
-      <header>
-        <strong id="gallery-title">Choose a player</strong>
-        <button class="theme">Light mode</button>
-        <button id="back">Back</button>
-      </header>
-      <div id="gallery"></div>
-    </dialog>
     <article>
       <h1>The last train to the coast</h1>
-      <aside>Click any word to start there, or focus a paragraph with Tab and press Enter. Select a passage to hear just those words.</aside>
+      <aside>Click a word to start reading, or try a silent preview. Switch highlight styles as you go.</aside>
       <p>By the time the train reached the <em>coast</em>, the fog had lifted. Beyond the glass, the sea was a sheet of silver.</p>
       <p>At the next station, a woman in a blue coat stepped onto the platform carrying a violin case and a paper bag of peaches. She was the only passenger who got off.</p>
       <p>The railway followed the shoreline so closely that, on the bends, the front of the train seemed to be heading straight out to sea.</p>
