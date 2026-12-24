@@ -6,7 +6,7 @@ A Manifest V3 Chrome extension that reads pages aloud with on-device voices and 
 
 Click the Companion toolbar icon on a regular web page to open or close the floating player.
 Drag its header to move it. Release near an edge to snap into place. Companion remembers your relative position across pages and temporarily moves aside if it covers a spoken word. Minimize to keep listening, or close to stop and remove the controls.
-Hover over a heading or paragraph to tint its text. A dotted underline shows the exact word where a click will start reading. To read from the beginning, click the paragraph’s play button or focus it with Tab and press Enter.
+Hover over a heading or paragraph to tint its text. A hand cursor and dotted underline show the exact word where a click will start reading. To read from the beginning, click the paragraph’s play button or focus it with Tab and press Enter.
 Continuous reading prefers a single article or main region and skips common ads, bylines and recommendation blocks. Unusual page layouts can still include unrelated text.
 Automatic reading also skips numeric citations, marked footnotes, preformatted code blocks, emoji and long web addresses. Explicit selections bypass those filters.
 Scroll manually to suspend automatic following, then press the **Follow** crosshair beside the speed
@@ -19,7 +19,7 @@ portrait, hover over a portrait to preview it while idle, or change the backgrou
 also highlights the current word. **Reset colors** restores navy and yellow.
 Drag the speed slider from 0.5× to 3× in 0.05× steps. Kokoro changes speed live; Mac voices restart at the current word. Changing voices restarts the sentence.
 
-In **Settings**, choose Background, Underline, Bold or Glow for the current word. **Karaoke** adds a moving underline and respects reduced motion. **Focus mode** dims the page around the current paragraph. **Auto-minimize** collapses the player after a few seconds of listening away from the controls. Hover over it to expand. Click outside Settings to dismiss it.
+In **Settings**, choose Background, Underline, Bold or Glow for the current word. **Karaoke** underlines the word as it highlights, with a short fade unless reduced motion is enabled. **Focus mode** dims the page around the current paragraph. **Auto-minimize** collapses the player after a few seconds of listening away from the controls. Hover over it to expand. Click outside Settings to dismiss it.
 
 **Sleep timer** stops reading 15, 30 or 60 minutes after you set it, including time paused. Choose **End of article** to stop at the current article boundary even if the page appends more content. Choose **Off** to cancel. Timers apply only to the open player.
 

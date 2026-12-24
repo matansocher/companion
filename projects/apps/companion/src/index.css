@@ -198,11 +198,10 @@ dialog {
   pointer-events: none;
   box-shadow: 0 0 0 150vmax rgb(4 9 18 / 42%);
 }
-.karaoke {
+.karaoke span {
   position: fixed;
-  height: 3px;
+  height: 2px;
   border-radius: 2px;
-  transform-origin: left;
   background: var(--accent);
   pointer-events: none;
 }

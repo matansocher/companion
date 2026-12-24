@@ -151,7 +151,15 @@ export function highlights(player: HTMLElement, marker: HTMLElement) {
   CSS.highlights.set('companion-preview', paragraph);
   CSS.highlights.set('companion-start', start);
   let hovered: Passage | undefined;
+  let pointer: HTMLElement | undefined;
+  function setPointer(target?: HTMLElement) {
+    if (pointer === target) return;
+    pointer?.removeAttribute('data-companion-word-pointer');
+    pointer = target;
+    pointer?.setAttribute('data-companion-word-pointer', '');
+  }
   function clearPreview() {
+    setPointer();
     hovered = undefined;
     paragraph.clear();
     start.clear();
@@ -168,17 +176,22 @@ export function highlights(player: HTMLElement, marker: HTMLElement) {
     const rect = current.getBoundingClientRect();
     avoidWord(player, rect);
     if (!karaoke) return;
-    const previous = marker.hidden ? undefined : marker.getBoundingClientRect();
-    marker.hidden = false;
-    marker.style.left = `${rect.left}px`;
-    marker.style.top = `${rect.bottom}px`;
-    marker.style.width = `${rect.width}px`;
-    if (!animate || !previous || !rect.width || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    // Keep each fragment anchored to the highlighted text, even across a line wrap.
+    const fragments = Array.from(current.getClientRects()).filter((part) => part.width > 0);
+    marker.hidden = !fragments.length;
+    while (marker.children.length > fragments.length) marker.lastElementChild?.remove();
+    fragments.forEach((part, index) => {
+      const line = marker.children[index] ?? marker.appendChild(document.createElement('span'));
+      if (!(line instanceof HTMLElement)) return;
+      line.style.left = `${part.left}px`;
+      line.style.top = `${part.bottom}px`;
+      line.style.width = `${part.width}px`;
+    });
+    if (!animate) return;
     animation?.cancel();
-    // Fade in at line wraps instead of sweeping backwards through unrelated words.
-    const sameLine = Math.abs(previous.top - rect.bottom) < rect.height / 2;
-    const from = sameLine ? { transform: `translateX(${previous.left - rect.left}px) scaleX(${previous.width / rect.width})` } : { opacity: 0 };
-    animation = marker.animate([from, { transform: 'none', opacity: 1 }], { duration: 110, easing: 'ease-out' });
+    if (!marker.hidden && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      animation = marker.animate([{ opacity: 0.65 }, { opacity: 1 }], { duration: 80, easing: 'ease-out' });
+    }
   }
   const reposition = () => align();
   window.addEventListener('scroll', reposition, true);
@@ -207,7 +220,8 @@ export function highlights(player: HTMLElement, marker: HTMLElement) {
     clear,
     clearPreview,
     preview(item: HTMLElement, event: MouseEvent) {
-      if (!canPoint(event)) return clearPreview();
+      const target = canPoint(event);
+      if (!target) return clearPreview();
       if (hovered?.target !== item) {
         clearPreview();
         hovered = capture(item);
@@ -218,6 +232,7 @@ export function highlights(player: HTMLElement, marker: HTMLElement) {
         }
       }
       const hit = pointedWord(event, hovered);
+      setPointer(hit ? target : undefined);
       start.clear();
       if (hit) start.add(hit.range);
     },
@@ -233,6 +248,7 @@ export function highlights(player: HTMLElement, marker: HTMLElement) {
         Glow: `text-shadow: 0 0 3px ${accent}, 0 0 7px ${accent};`,
       };
       style.replaceSync(`
+        [data-companion-word-pointer] { cursor: pointer !important; }
         ::highlight(companion-preview) { background-color: ${accent}1a; }
         ::highlight(companion-start) { background-color: ${accent}42; text-decoration: underline dotted 2px currentColor; }
         ::highlight(companion-line) { background-color: ${accent}38; }
