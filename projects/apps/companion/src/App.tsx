@@ -1,5 +1,24 @@
-import { ArrowLeft, AudioLines, Check, ChevronDown, ChevronUp, Crosshair, Download, GripVertical, History, Keyboard, LoaderCircle, Pause, Play, RotateCcw, Settings, Square, X } from 'lucide-react';
-import { type MouseEvent as ReactMouseEvent, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
+import {
+  ArrowLeft,
+  AudioLines,
+  Check,
+  ChevronDown,
+  ChevronUp,
+  Crosshair,
+  Download,
+  GripVertical,
+  History,
+  Info,
+  Keyboard,
+  LoaderCircle,
+  Pause,
+  Play,
+  RotateCcw,
+  Settings,
+  Square,
+  X,
+} from 'lucide-react';
+import { type MouseEvent as ReactMouseEvent, type ReactNode, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import daniel from './daniel.svg';
 import { type Bookmark, forget, pageUrl, readHistory, remember } from './history';
 import karen from './karen.svg';
@@ -30,6 +49,37 @@ const settingsSections = ['Voice', 'Reading', 'Player'] as const;
 const sample = 'By the time the train reached the coast, the fog had lifted. Beyond the glass, the sea was a sheet of silver.';
 type Props = { close: () => void; request: number; range?: Range };
 type Reading = { passage?: Passage; index: number; start?: number; preview?: string };
+
+function ReadingOption({ id, label, hint, children }: { id: string; label: string; hint: string; children: ReactNode }) {
+  const [dismissed, setDismissed] = useState(false);
+  return (
+    <div className="reading-option">
+      <label htmlFor={id}>{label}</label>
+      <button
+        className="setting-info"
+        aria-label={`About ${label}`}
+        aria-describedby={`${id}-hint`}
+        onPointerEnter={() => setDismissed(false)}
+        onFocus={() => setDismissed(false)}
+        onKeyDown={(event) => {
+          if (event.key === 'Escape' && !dismissed) {
+            event.preventDefault();
+            setDismissed(true);
+          }
+        }}
+      >
+        <Info size={13} />
+      </button>
+      <span role="tooltip" id={`${id}-hint`} hidden={dismissed}>
+        {hint}
+      </span>
+      <span className="reading-picker">
+        {children}
+        <ChevronDown size={15} aria-hidden="true" />
+      </span>
+    </div>
+  );
+}
 
 function dismissBackdrop(event: ReactMouseEvent<HTMLDialogElement>) {
   const dialog = event.currentTarget;
@@ -897,9 +947,9 @@ export default function App({ close, request, range }: Props) {
             )}
           </section>
           <section inert={activeSection !== 'Reading'} aria-label="Reading">
-            <label>
-              Sleep timer
+            <ReadingOption id="sleep" label="Sleep timer" hint="Stop after a set time or when the article ends. Pauses count.">
               <select
+                id="sleep"
                 value={sleep?.value ?? 'off'}
                 onChange={({ target: { value } }) => {
                   if (value === 'off') setSleep(undefined);
@@ -915,11 +965,10 @@ export default function App({ close, request, range }: Props) {
                 ))}
                 <option value="article">End of article</option>
               </select>
-              <ChevronDown size={15} aria-hidden="true" />
-            </label>
-            <label>
-              Word style
+            </ReadingOption>
+            <ReadingOption id="highlight" label="Word style" hint="Choose how the current word is highlighted as you listen.">
               <select
+                id="highlight"
                 name="highlight"
                 value={highlight}
                 onChange={({ target }) => {
@@ -934,11 +983,10 @@ export default function App({ close, request, range }: Props) {
                   </option>
                 ))}
               </select>
-              <ChevronDown size={15} aria-hidden="true" />
-            </label>
-            <label>
-              Karaoke
+            </ReadingOption>
+            <ReadingOption id="karaoke" label="Karaoke" hint="Choose how the highlight moves from word to word.">
               <select
+                id="karaoke"
                 name="karaoke"
                 value={karaoke}
                 onChange={({ target }) => {
@@ -953,8 +1001,7 @@ export default function App({ close, request, range }: Props) {
                   </option>
                 ))}
               </select>
-              <ChevronDown size={15} aria-hidden="true" />
-            </label>
+            </ReadingOption>
             <label>
               Focus mode
               <input
