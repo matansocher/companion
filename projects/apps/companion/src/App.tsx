@@ -50,10 +50,10 @@ export default function App({ close, request, range }: Props) {
   const [colors, setColors] = useState(defaults);
   const settings = useRef<HTMLDialogElement>(null);
   const [section, setSection] = useState<(typeof settingsSections)[number]>('Voice');
-  const [shortcuts, setShortcuts] = useState(false);
+  const [detail, setDetail] = useState<'history' | 'shortcuts'>();
   const [bindings, setBindings] = useState(defaultBindings);
-  const activeSection = shortcuts ? 'Shortcuts' : section;
-  const historyDialog = useRef<HTMLDialogElement>(null);
+  const activeSection = detail ?? section;
+  const [historyError, setHistoryError] = useState('');
   const [history, setHistory] = useState<Bookmark[]>();
   const [bookmark, setBookmark] = useState<Bookmark>();
   const pending = useRef<Bookmark | undefined>(undefined);
@@ -135,10 +135,6 @@ export default function App({ close, request, range }: Props) {
       window.removeEventListener('resize', fit);
     };
   }, [focusMode, passage, active, selectionBlock]);
-
-  useEffect(() => {
-    if (history && settings.current?.open) historyDialog.current?.showModal();
-  }, [history]);
 
   function save(key: string, value: string | number) {
     if (extension) {
@@ -634,24 +630,26 @@ export default function App({ close, request, range }: Props) {
     if (reading?.preview) stop();
   }
   async function showHistory() {
+    setHistory(undefined);
+    setHistoryError('');
     try {
       flushBookmark();
       const entries = await readHistory();
       setHistory(entries);
       setBookmark(entries.find((entry) => entry.url === pageUrl()));
     } catch (reason) {
-      setVoiceError(String(reason));
+      setHistoryError(String(reason));
     }
   }
   async function clearHistory() {
+    setHistoryError('');
     try {
       await forget(history ?? []);
       pending.current = undefined;
       setHistory([]);
       setBookmark(undefined);
     } catch (reason) {
-      historyDialog.current?.close();
-      setVoiceError(String(reason));
+      setHistoryError(String(reason));
     }
   }
   const canResume = bookmark && bookmark.percent < 100 && bookmark.url === pageUrl();
@@ -811,7 +809,7 @@ export default function App({ close, request, range }: Props) {
         aria-labelledby="settings-title"
         onClose={() => {
           cancelPreview();
-          setShortcuts(false);
+          setDetail(undefined);
         }}
         onKeyDown={(event) => event.stopPropagation()}
       >
@@ -828,7 +826,7 @@ export default function App({ close, request, range }: Props) {
               aria-pressed={activeSection === name}
               onClick={() => {
                 cancelPreview();
-                setShortcuts(false);
+                setDetail(undefined);
                 setSection(name);
               }}
             >
@@ -977,79 +975,75 @@ export default function App({ close, request, range }: Props) {
               Reset colors
             </button>
           </section>
-          {shortcuts && <ShortcutSettings bindings={bindings} onSave={saveBindings} />}
+          {detail === 'shortcuts' && <ShortcutSettings bindings={bindings} onSave={saveBindings} />}
+          {detail === 'history' && (
+            <section id="history" aria-labelledby="history-title">
+              <strong id="history-title">Reading history</strong>
+              {historyError && <p role="alert">{historyError}</p>}
+              {!history && !historyError && <p role="status">Loading history…</p>}
+              {history?.length === 0 && <p>{pageUrl() ? 'Pages you listen to will appear here. Selected text stays private.' : 'History is off for this page.'}</p>}
+              {history?.map((entry) => {
+                const label = (
+                  <>
+                    <span>
+                      {entry.title}
+                      <small>{new URL(entry.url).hostname}</small>
+                    </span>
+                    <b>{entry.percent}%</b>
+                  </>
+                );
+                if (entry.url !== pageUrl())
+                  return (
+                    <a key={entry.url} className="entry" title={entry.title} href={entry.url} target="_blank" rel="noreferrer">
+                      {label}
+                    </a>
+                  );
+                return (
+                  <button
+                    key={entry.url}
+                    className="entry"
+                    title={entry.title}
+                    disabled={!voice}
+                    onClick={() => {
+                      settings.current?.close();
+                      if (entry.percent === 100) start(article[0]);
+                      else resume(entry);
+                    }}
+                  >
+                    {label}
+                  </button>
+                );
+              })}
+              {!!history?.length && (
+                <button className="reset" onClick={() => void clearHistory()}>
+                  Clear history
+                </button>
+              )}
+            </section>
+          )}
         </div>
         {voiceError && <div role="alert">{voiceError}</div>}
-        <button className="settings-action" aria-haspopup="dialog" onClick={() => void showHistory()}>
-          <History />
-          Reading history
-        </button>
-        <button
-          className="settings-action"
-          aria-expanded={shortcuts}
-          aria-controls="shortcuts"
-          onClick={() => {
-            cancelPreview();
-            setShortcuts(!shortcuts);
-          }}
-        >
-          {shortcuts ? <ArrowLeft /> : <Keyboard />}
-          {shortcuts ? `Back to ${section}` : 'Keyboard shortcuts'}
-        </button>
-      </dialog>
-      <dialog
-        className="history"
-        closedby="any"
-        onClick={dismissBackdrop}
-        ref={historyDialog}
-        aria-labelledby="history-title"
-        onClose={() => setHistory(undefined)}
-        onKeyDown={(event) => event.stopPropagation()}
-      >
-        <div className="settings-title">
-          <strong id="history-title">Reading history</strong>
-          <button aria-label="Close history" onClick={() => historyDialog.current?.close()}>
-            <X />
+        {(
+          [
+            { id: 'history', label: 'Reading history', icon: History },
+            { id: 'shortcuts', label: 'Keyboard shortcuts', icon: Keyboard },
+          ] as const
+        ).map(({ id, label, icon: Icon }) => (
+          <button
+            key={id}
+            className="settings-action"
+            aria-expanded={detail === id}
+            aria-controls={id}
+            onClick={() => {
+              cancelPreview();
+              setDetail(detail === id ? undefined : id);
+              if (id === 'history' && detail !== id) void showHistory();
+            }}
+          >
+            {detail === id ? <ArrowLeft /> : <Icon />}
+            {detail === id ? `Back to ${section}` : label}
           </button>
-        </div>
-        {!history?.length && <p>{pageUrl() ? 'Pages you listen to will appear here. Selected text stays private.' : 'History is off for this page.'}</p>}
-        {history?.map((entry) => {
-          const label = (
-            <>
-              <span>
-                {entry.title}
-                <small>{new URL(entry.url).hostname}</small>
-              </span>
-              <b>{entry.percent}%</b>
-            </>
-          );
-          if (entry.url !== pageUrl())
-            return (
-              <a key={entry.url} className="entry" href={entry.url} target="_blank" rel="noreferrer">
-                {label}
-              </a>
-            );
-          return (
-            <button
-              key={entry.url}
-              className="entry"
-              disabled={!voice}
-              onClick={() => {
-                historyDialog.current?.close();
-                settings.current?.close();
-                if (entry.percent === 100) start(article[0]);
-                else resume(entry);
-              }}
-            >
-              {label}
-            </button>
-          );
-        })}
-        {!!history?.length && (
-          <button className="reset" onClick={() => void clearHistory()}>
-            Clear history
-          </button>
-        )}
+        ))}
       </dialog>
     </div>
   );

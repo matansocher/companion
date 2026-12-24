@@ -456,6 +456,7 @@ input[type='checkbox'] {
     transition: background-color 150ms ease-out;
   }
 }
+#history,
 #shortcuts {
   contain: size;
   padding: 3px;
@@ -516,9 +517,9 @@ kbd,
   font: 500 12px system-ui;
   color: color-mix(in srgb, var(--ink) 75%, var(--surface));
 }
-.history {
-  width: min(292px, 100vw - 24px);
-  max-height: min(360px, 100dvh - 32px);
+#history strong {
+  display: block;
+  margin-bottom: 8px;
 }
 .entry {
   height: auto;
