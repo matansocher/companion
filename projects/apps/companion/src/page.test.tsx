@@ -1,7 +1,14 @@
 import { cleanup, render } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
-import { articleBlocks, capture, readingBlocks } from './page';
+import { articleBlocks, capture, readingBlocks, readKaraoke } from './page';
 import { avoidWord, restore, snap } from './position';
+
+it('restores the karaoke style and preserves legacy toggle preferences', () => {
+  expect(readKaraoke('off')).toBe('Off');
+  expect(readKaraoke('on')).toBe('Glide');
+  expect(readKaraoke('Sound wave')).toBe('Sound wave');
+  expect(readKaraoke('unknown')).toBe('Glide');
+});
 
 it('snaps to a corner, moves away from speech and restores the chosen corner', () => {
   const player = document.createElement('div');

@@ -4,7 +4,20 @@ import daniel from './daniel.svg';
 import { type Bookmark, forget, pageUrl, readHistory, remember } from './history';
 import karen from './karen.svg';
 import { aiVoices } from './kokoro';
-import { articleBlocks, capture, clickedWord, highlights, type HighlightStyle, highlightStyles, type Passage, readingBlocks, selectionRange } from './page';
+import {
+  articleBlocks,
+  capture,
+  clickedWord,
+  highlights,
+  type HighlightStyle,
+  highlightStyles,
+  type KaraokeStyle,
+  karaokeStyles,
+  type Passage,
+  readingBlocks,
+  readKaraoke,
+  selectionRange,
+} from './page';
 import ParagraphButtons from './ParagraphButtons';
 import { move, readAnchor, restore, snap } from './position';
 import { control, extension, hasAI, installAI, localVoices, removeAI, setAIRate, speak, warmAI, wordAt } from './speech';
@@ -38,7 +51,7 @@ export default function App({ close, request, range }: Props) {
   const [bookmark, setBookmark] = useState<Bookmark>();
   const pending = useRef<Bookmark | undefined>(undefined);
   const [focusMode, setFocusMode] = useState(false);
-  const [karaoke, setKaraoke] = useState(true);
+  const [karaoke, setKaraoke] = useState<KaraokeStyle>('Glide');
   const [highlight, setHighlight] = useState<HighlightStyle>('Background');
   const [sleep, setSleep] = useState<{ value: string; until?: number; last?: HTMLElement }>();
   const marker = useRef<HTMLDivElement>(null);
@@ -230,7 +243,7 @@ export default function App({ close, request, range }: Props) {
         setVoice(available.find((name) => name === preferences.voice) ?? available[0] ?? '');
         setColors(readColors(preferences.background, preferences.accent));
         setFocusMode(preferences.focusMode === 'on');
-        setKaraoke(preferences.karaoke !== 'off');
+        setKaraoke(readKaraoke(preferences.karaoke));
         setHighlight(highlightStyles.find((style) => style === preferences.highlight) ?? 'Background');
         anchor.current = readAnchor(preferences.playerAnchor);
         if (panel.current && !drag.current) restore(panel.current, anchor.current);
@@ -809,14 +822,19 @@ export default function App({ close, request, range }: Props) {
         </label>
         <label>
           Karaoke
-          <input
-            type="checkbox"
-            checked={karaoke}
+          <select
+            name="karaoke"
+            value={karaoke}
             onChange={({ target }) => {
-              setKaraoke(target.checked);
-              save('karaoke', target.checked ? 'on' : 'off');
+              const style = karaokeStyles[target.selectedIndex];
+              setKaraoke(style);
+              save('karaoke', style === 'Off' ? 'off' : style);
             }}
-          />
+          >
+            {karaokeStyles.map((style) => (
+              <option key={style}>{style}</option>
+            ))}
+          </select>
         </label>
         <label>
           Focus mode

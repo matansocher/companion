@@ -138,6 +138,23 @@ export function clickedWord(event: MouseEvent, items: HTMLElement[]) {
 
 export const highlightStyles = ['Background', 'Underline', 'Bold', 'Glow'] as const;
 export type HighlightStyle = (typeof highlightStyles)[number];
+export const karaokeStyles = ['Glide', 'Firefly', 'Sound wave', 'Spotlight', 'Bouncing ball', 'Off'] as const;
+export type KaraokeStyle = (typeof karaokeStyles)[number];
+
+export function readKaraoke(value: unknown): KaraokeStyle {
+  if (value === 'off') return 'Off';
+  return karaokeStyles.find((style) => style === value) ?? 'Glide';
+}
+
+export function restartAccent(marker: HTMLElement) {
+  if (marker.dataset.motion !== 'Sound wave' && marker.dataset.motion !== 'Bouncing ball') return;
+  for (const animation of marker.getAnimations({ subtree: true })) {
+    if (animation instanceof CSSAnimation) {
+      animation.currentTime = 0;
+      animation.play();
+    }
+  }
+}
 
 export function highlights(player: HTMLElement, marker: HTMLElement) {
   const style = new CSSStyleSheet();
@@ -211,6 +228,7 @@ export function highlights(player: HTMLElement, marker: HTMLElement) {
       line.style.height = `${part.height + 2}px`;
       line.style.width = `${part.width}px`;
     });
+    if (animate) restartAccent(marker);
     if (!smooth || !next) return;
     if (glide && previous) {
       const from = `translate(${previous.left - next.left}px, ${previous.top - next.top}px) scaleX(${previous.width / next.width})`;
@@ -266,15 +284,16 @@ export function highlights(player: HTMLElement, marker: HTMLElement) {
     },
     follow,
     reposition,
-    configure(accent: string, ink: string, mode: HighlightStyle, motion: boolean) {
+    configure(accent: string, ink: string, mode: HighlightStyle, effect: KaraokeStyle) {
       animation?.cancel();
       removeOutgoing();
-      karaoke = motion;
-      marker.toggleAttribute('data-fill', motion && mode === 'Background');
-      marker.hidden = !motion || !current;
+      karaoke = effect !== 'Off';
+      marker.dataset.motion = effect;
+      marker.toggleAttribute('data-fill', mode === 'Background');
+      marker.hidden = !karaoke || !current;
       const styles = {
-        Background: motion ? '' : `background-color: ${accent}; color: ${ink};`,
-        Underline: motion ? '' : `text-decoration: underline 3px ${accent};`,
+        Background: karaoke ? '' : `background-color: ${accent}; color: ${ink};`,
+        Underline: karaoke ? '' : `text-decoration: underline 3px ${accent};`,
         Bold: 'text-shadow: 0.6px 0 currentColor, -0.6px 0 currentColor;',
         Glow: `text-shadow: 0 0 3px ${accent}, 0 0 7px ${accent};`,
       };

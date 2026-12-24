@@ -1,5 +1,5 @@
 import { close, open } from './main';
-import motions from './motions.css?inline';
+import { karaokeStyles, readKaraoke, restartAccent } from './page';
 import styles from './variations.css?inline';
 
 const designs = ['Original', 'Ribbon', 'Vinyl', 'Keypad', 'Bookmark', 'Duet', 'Console', 'Pocket', 'Orbit', 'Folio', 'Pop'];
@@ -7,7 +7,7 @@ const selector = document.querySelector<HTMLSelectElement>('#design')!;
 const dialog = document.querySelector('dialog')!;
 const gallery = document.querySelector<HTMLElement>('#gallery')!;
 const sheet = new CSSStyleSheet();
-sheet.replaceSync(styles + motions);
+sheet.replaceSync(styles);
 const events = new AbortController();
 const { signal } = events;
 const themeButtons = document.querySelectorAll<HTMLButtonElement>('.theme');
@@ -16,30 +16,21 @@ selector.replaceChildren(...designs.map((_, index) => new Option(label(index), S
 const saved = designs.indexOf(localStorage.getItem('previewDesign') ?? '');
 selector.selectedIndex = Math.max(saved, 0);
 
-// Restart the accent on each new word, not on an unrelated looping timer.
-const cues = new MutationObserver((records) => {
-  for (const node of new Set(records.map((record) => record.target))) {
-    if (!(node instanceof HTMLElement) || !node.matches('.karaoke > span')) continue;
-    for (const animation of node.getAnimations({ subtree: true })) {
-      if (animation instanceof CSSAnimation) {
-        animation.currentTime = 0;
-        animation.play();
-      }
-    }
-  }
-});
-
 function showPlayer() {
   const host = document.querySelector<HTMLElement>('companion-reader') ?? open();
   if (!host?.shadowRoot) return;
   const shadow = host.shadowRoot;
   if (!shadow.adoptedStyleSheets.includes(sheet)) {
     shadow.adoptedStyleSheets.push(sheet);
-    cues.disconnect();
-    cues.observe(shadow, { subtree: true, attributes: true, attributeFilter: ['style'] });
+    shadow.addEventListener('change', (event) => {
+      if (event.target instanceof HTMLSelectElement && event.target.name === 'karaoke') {
+        motion.value = event.target.value;
+        const marker = shadow.querySelector<HTMLElement>('.sample');
+        if (marker) marker.dataset.motion = motion.value;
+      }
+    });
   }
   host.dataset.design = selector.value;
-  host.dataset.motion = motion.value;
   return shadow;
 }
 
@@ -87,15 +78,18 @@ function compare() {
 
 const motion = document.querySelector<HTMLSelectElement>('#motion')!;
 const sample = document.querySelector<HTMLButtonElement>('#sample')!;
-const highlights = ['Glide', 'Brushstroke', 'Bookends', 'Firefly', 'Tide', 'Focus frame', 'Comet', 'Sound wave', 'Ribbon', 'Spotlight', 'Bouncing ball'];
-motion.replaceChildren(...highlights.map((name, i) => new Option(`${String(i).padStart(2, '0')} · ${name}`, String(i))));
-motion.value = localStorage.getItem('previewMotion') ?? '0';
-if (motion.selectedIndex < 0) motion.selectedIndex = 0;
+motion.replaceChildren(...karaokeStyles.map((name) => new Option(name, name)));
+motion.value = readKaraoke(localStorage.getItem('karaoke'));
 
 function changeMotion(index: number) {
-  motion.selectedIndex = (index + highlights.length) % highlights.length;
-  localStorage.setItem('previewMotion', motion.value);
-  showPlayer();
+  motion.selectedIndex = (index + karaokeStyles.length) % karaokeStyles.length;
+  const shadow = showPlayer();
+  requestAnimationFrame(() => {
+    const setting = shadow?.querySelector<HTMLSelectElement>('select[name="karaoke"]');
+    if (!setting) return;
+    setting.value = motion.value;
+    setting.dispatchEvent(new Event('change', { bubbles: true }));
+  });
 }
 
 let stopSample: (() => void) | undefined;
@@ -117,6 +111,7 @@ function previewMotion() {
   }
   const marker = document.createElement('div');
   marker.className = 'karaoke sample';
+  marker.dataset.motion = motion.value;
   marker.setAttribute('data-fill', '');
   marker.setAttribute('aria-hidden', 'true');
   const span = marker.appendChild(document.createElement('span'));
@@ -127,7 +122,8 @@ function previewMotion() {
     const rect = words[index].getBoundingClientRect();
     const previous = span.getBoundingClientRect();
     span.style.cssText = `left:${rect.left}px;top:${rect.top}px;width:${rect.width}px;height:${rect.height + 2}px`;
-    if (animate && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    if (animate && motion.value !== 'Off' && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      restartAccent(marker);
       const sameLine = previous.width && Math.abs(previous.top - rect.top) < rect.height / 2;
       const from = sameLine ? { transform: `translateX(${previous.left - rect.left}px) scaleX(${previous.width / rect.width})` } : { opacity: 0 };
       span.animate([from, { transform: 'none', opacity: 1 }], { duration: 150, easing: 'cubic-bezier(.2,.7,.25,1)' });
@@ -190,7 +186,6 @@ document.querySelector('#back')?.addEventListener('click', () => dialog.close(),
 document.querySelector('#toggle')?.addEventListener('click', () => (document.querySelector('companion-reader') ? close() : showPlayer()), { signal });
 showPlayer();
 import.meta.hot?.dispose(() => {
-  cues.disconnect();
   stopSample?.();
   events.abort();
   close();
