@@ -9,12 +9,7 @@
   <body>
     <header>
       <strong>Companion <span>Studio</span></strong>
-      <div class="switcher">
-        <button id="prev" aria-label="Previous design">‹</button>
-        <select id="design" aria-label="Player design"></select>
-        <button id="next" aria-label="Next design">›</button>
-      </div>
-      <button id="compare">Compare all</button>
+      <button id="try-settings">Settings</button>
       <button class="theme">Light mode</button>
       <button id="toggle">Toggle reader</button>
       <div class="motion-tools" role="group" aria-label="Karaoke preview">
@@ -25,26 +20,8 @@
           <button id="next-motion" aria-label="Next highlight">›</button>
         </div>
         <button id="sample" aria-pressed="false">Silent preview</button>
-        <div class="settings-tools">
-          <select id="placement" aria-label="Settings position and animation">
-            <option value="lift">01 · Lift</option>
-            <option value="side">02 · Sidecar</option>
-            <option value="gear">03 · Gear zoom</option>
-            <option value="fold">04 · Fold out</option>
-            <option value="overlay">05 · Takeover</option>
-          </select>
-          <button id="try-settings">Preview settings</button>
-        </div>
       </div>
     </header>
-    <dialog aria-labelledby="gallery-title">
-      <header>
-        <strong id="gallery-title">Choose a player</strong>
-        <button class="theme">Light mode</button>
-        <button id="back">Back</button>
-      </header>
-      <div id="gallery"></div>
-    </dialog>
     <article>
       <h1>The last train to the coast</h1>
       <aside>Click a word to start reading, or try a silent preview. Switch karaoke styles as you go.</aside>

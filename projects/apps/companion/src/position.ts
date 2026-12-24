@@ -32,32 +32,22 @@ export function move(player: HTMLElement, x: number, y: number) {
 export function placeSettings(player: HTMLElement, dialog: HTMLDialogElement) {
   if (!dialog.open) return;
   const box = player.getBoundingClientRect();
-  const gap = 10;
   const above = box.top >= innerHeight - box.bottom;
   const left = box.left >= innerWidth - box.right;
-  const placement = dialog.dataset.placement;
-  const room = (above ? box.top : innerHeight - box.bottom) - gap - inset;
-  const sideRoom = (left ? box.left : innerWidth - box.right) - gap - inset;
-  dialog.style.setProperty('--side-room', `${sideRoom}px`);
+  const room = (above ? box.top : innerHeight - box.bottom) - inset;
+  const sideRoom = (left ? box.left : innerWidth - box.right) - inset;
   const horizontal = sideRoom >= dialog.offsetWidth;
   // In a narrow viewport, scroll the settings instead of covering the player.
-  if (!horizontal && room >= 180 && placement !== 'overlay') dialog.style.maxHeight = `${room}px`;
+  if (!horizontal && room >= 180) dialog.style.maxHeight = `${room}px`;
   else dialog.style.removeProperty('max-height');
   const { offsetWidth: width, offsetHeight: height } = dialog;
   let x = left ? box.right - width : box.left;
-  let y = above ? box.top - height - gap : box.bottom + gap;
+  let y = above ? box.top - height : box.bottom;
   let side = above ? 'above' : 'below';
-  if (placement === 'overlay') {
-    y = above ? box.bottom - height : box.top;
-  } else if (horizontal && (room < height || placement === 'side')) {
+  if (horizontal && room < height) {
     side = left ? 'left' : 'right';
-    x = left ? box.left - width - gap : box.right + gap;
+    x = left ? box.left - width : box.right;
     y = above ? box.bottom - height : box.top;
-  } else if (placement === 'gear') {
-    const gear = player.querySelector('[aria-label="Settings"]')?.getBoundingClientRect();
-    if (gear) x = gear.left + (gear.width - width) / 2;
-  } else if (placement === 'fold') {
-    y += above ? gap : -gap;
   }
   dialog.dataset.side = side;
   move(dialog, x, y);

@@ -11,13 +11,13 @@ it('anchors settings to the player, flips near the top and uses the side when ve
   player.getBoundingClientRect = () => new DOMRect(innerWidth - 244, innerHeight - 148, 236, 140);
   placeSettings(player, dialog);
   expect(dialog.style.left).toBe(`${innerWidth - 264}px`);
-  expect(dialog.style.top).toBe(`${innerHeight - 618}px`);
+  expect(dialog.style.top).toBe(`${innerHeight - 608}px`);
   player.getBoundingClientRect = () => new DOMRect(8, 8, 236, 140);
   placeSettings(player, dialog);
-  expect(dialog.style.top).toBe('158px');
+  expect(dialog.style.top).toBe('148px');
   player.getBoundingClientRect = () => new DOMRect(8, innerHeight / 2 - 70, 236, 140);
   placeSettings(player, dialog);
-  expect(dialog.style.left).toBe('254px');
+  expect(dialog.style.left).toBe('244px');
 });
 
 it('restores the karaoke style and preserves legacy toggle preferences', () => {

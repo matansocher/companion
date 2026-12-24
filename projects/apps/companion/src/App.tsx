@@ -24,6 +24,7 @@ import { control, extension, hasAI, installAI, localVoices, removeAI, setAIRate,
 import { type Colors, defaults, foreground, readColors, themeStyle } from './theme';
 
 const speedRange = { min: 0.5, max: 3, step: 0.05 };
+const settingsSections = ['Voice', 'Reading', 'Player'] as const;
 const sample = 'By the time the train reached the coast, the fog had lifted. Beyond the glass, the sea was a sheet of silver.';
 type Props = { close: () => void; request: number; range?: Range };
 type Reading = { passage?: Passage; index: number; start?: number; preview?: string };
@@ -46,6 +47,7 @@ export default function App({ close, request, range }: Props) {
   const [voice, setVoice] = useState('');
   const [colors, setColors] = useState(defaults);
   const settings = useRef<HTMLDialogElement>(null);
+  const [section, setSection] = useState<(typeof settingsSections)[number]>('Voice');
   const historyDialog = useRef<HTMLDialogElement>(null);
   const [history, setHistory] = useState<Bookmark[]>();
   const [bookmark, setBookmark] = useState<Bookmark>();
@@ -765,123 +767,158 @@ export default function App({ close, request, range }: Props) {
             <X />
           </button>
         </div>
-        {!voices && 'Loading voices…'}
-        {['Mac voices', 'Kokoro AI'].map((group) => {
-          const names = voices?.filter((name) => aiVoices.includes(name) === (group === 'Kokoro AI'));
-          if (!names?.length) return null;
-          return (
-            <div key={group} className="voices" role="group" aria-label={group}>
-              <span>{group}</span>
-              {names.map((name) => (
-                <button
-                  key={name}
-                  title={name}
-                  aria-label={name}
-                  aria-pressed={name === voice}
-                  disabled={removing}
-                  onPointerEnter={(event) => {
-                    if (event.pointerType === 'mouse') preview(name);
-                  }}
-                  onPointerLeave={cancelPreview}
-                  onClick={() => choose(name)}
-                >
-                  <img src={name === 'Karen' || name === 'Heart' ? karen : daniel} alt="" draggable={false} />
-                  {name === voice && <Check size={12} />}
+        <div className="settings-nav" role="group" aria-label="Settings section">
+          {settingsSections.map((name) => (
+            <button
+              key={name}
+              aria-pressed={section === name}
+              onClick={() => {
+                cancelPreview();
+                setSection(name);
+              }}
+            >
+              {name}
+            </button>
+          ))}
+        </div>
+        <div className="settings-pages">
+          <section inert={section !== 'Voice'} aria-label="Voices">
+            {!voices && 'Loading voices…'}
+            {['Mac voices', 'Kokoro AI'].map((group) => {
+              const names = voices?.filter((name) => aiVoices.includes(name) === (group === 'Kokoro AI'));
+              if (!names?.length) return null;
+              return (
+                <div key={group} className="voices" role="group" aria-label={group}>
+                  <span>{group}</span>
+                  {names.map((name) => (
+                    <button
+                      key={name}
+                      title={name}
+                      aria-label={name}
+                      aria-pressed={name === voice}
+                      disabled={removing}
+                      onPointerEnter={(event) => {
+                        if (event.pointerType === 'mouse') preview(name);
+                      }}
+                      onPointerLeave={cancelPreview}
+                      onClick={() => choose(name)}
+                    >
+                      <img src={name === 'Karen' || name === 'Heart' ? karen : daniel} alt="" draggable={false} />
+                      {name}
+                      {name === voice && <Check size={12} />}
+                    </button>
+                  ))}
+                </div>
+              );
+            })}
+            {!!voices?.length && !passage && <p>Hover over a voice to hear it.</p>}
+            {voices?.includes(aiVoices[0]) && (
+              <div className="ai-storage">
+                <span>~94 MB</span>
+                <button disabled={removing} onClick={() => void removeVoices()}>
+                  {removing ? 'Removing…' : 'Remove AI voices'}
                 </button>
-              ))}
-            </div>
-          );
-        })}
-        {voices?.includes(aiVoices[0]) && (
-          <div className="ai-storage">
-            <span>~94 MB</span>
-            <button disabled={removing} onClick={() => void removeVoices()}>
-              {removing ? 'Removing…' : 'Remove AI voices'}
+              </div>
+            )}
+            {voices && !voices.includes(aiVoices[0]) && (
+              <div className="ai-install">
+                <strong>Kokoro AI</strong>
+                <span>Two English voices. Works offline.</span>
+                <button disabled={download !== undefined} aria-live="polite" onClick={() => void addVoices()}>
+                  {download === undefined ? 'Download voices · 94 MB' : `Downloading… ${download}%`}
+                </button>
+              </div>
+            )}
+          </section>
+          <section inert={section !== 'Reading'} aria-label="Reading">
+            <label>
+              Sleep timer
+              <select
+                value={sleep?.value ?? 'off'}
+                onChange={({ target: { value } }) => {
+                  if (value === 'off') setSleep(undefined);
+                  else if (value === 'article') setSleep({ value, last: flow.at(-1) });
+                  else setSleep({ value, until: Date.now() + Number(value) * 60000 });
+                }}
+              >
+                <option value="off">Off</option>
+                {[15, 30, 60].map((minutes) => (
+                  <option key={minutes} value={minutes}>
+                    {minutes} minutes
+                  </option>
+                ))}
+                <option value="article">End of article</option>
+              </select>
+            </label>
+            <label>
+              Word style
+              <select
+                value={highlight}
+                onChange={({ target }) => {
+                  const style = highlightStyles[target.selectedIndex];
+                  setHighlight(style);
+                  save('highlight', style);
+                }}
+              >
+                {highlightStyles.map((style) => (
+                  <option key={style}>{style}</option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Karaoke
+              <select
+                name="karaoke"
+                value={karaoke}
+                onChange={({ target }) => {
+                  const style = karaokeStyles[target.selectedIndex];
+                  setKaraoke(style);
+                  save('karaoke', style === 'Off' ? 'off' : style);
+                }}
+              >
+                {karaokeStyles.map((style) => (
+                  <option key={style}>{style}</option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Focus mode
+              <input
+                type="checkbox"
+                checked={focusMode}
+                onChange={({ target }) => {
+                  setFocusMode(target.checked);
+                  save('focusMode', target.checked ? 'on' : 'off');
+                }}
+              />
+            </label>
+            <p>Focus mode dims the page around the current paragraph.</p>
+          </section>
+          <section inert={section !== 'Player'} aria-label="Player">
+            <label>
+              Auto-minimize
+              <input
+                type="checkbox"
+                checked={minimize}
+                onChange={({ target }) => {
+                  setMinimize(target.checked);
+                  save('minimize', target.checked ? 'on' : 'off');
+                }}
+              />
+            </label>
+            <p>Collapse the player while listening. Hover to bring it back.</p>
+            {(['background', 'accent'] as const).map((key) => (
+              <label key={key}>
+                {key === 'background' ? 'Background' : 'Accent'}
+                <input type="color" value={colors[key]} onChange={(event) => changeColors({ ...colors, [key]: event.target.value })} />
+              </label>
+            ))}
+            <button className="reset" onClick={() => changeColors(defaults)}>
+              Reset colors
             </button>
-          </div>
-        )}
-        {voices && !voices.includes(aiVoices[0]) && (
-          <div className="ai-install">
-            <strong>Kokoro AI</strong>
-            <span>Two English voices. Works offline.</span>
-            <button disabled={download !== undefined} aria-live="polite" onClick={() => void addVoices()}>
-              {download === undefined ? 'Download voices · 94 MB' : `Downloading… ${download}%`}
-            </button>
-          </div>
-        )}
+          </section>
+        </div>
         {voiceError && <div role="alert">{voiceError}</div>}
-        <label>
-          Sleep timer
-          <select
-            value={sleep?.value ?? 'off'}
-            onChange={({ target: { value } }) => {
-              if (value === 'off') setSleep(undefined);
-              else if (value === 'article') setSleep({ value, last: flow.at(-1) });
-              else setSleep({ value, until: Date.now() + Number(value) * 60000 });
-            }}
-          >
-            <option value="off">Off</option>
-            {[15, 30, 60].map((minutes) => (
-              <option key={minutes} value={minutes}>
-                {minutes} minutes
-              </option>
-            ))}
-            <option value="article">End of article</option>
-          </select>
-        </label>
-        <label>
-          Highlight
-          <select
-            value={highlight}
-            onChange={({ target }) => {
-              const style = highlightStyles[target.selectedIndex];
-              setHighlight(style);
-              save('highlight', style);
-            }}
-          >
-            {highlightStyles.map((style) => (
-              <option key={style}>{style}</option>
-            ))}
-          </select>
-        </label>
-        <label>
-          Karaoke
-          <select
-            name="karaoke"
-            value={karaoke}
-            onChange={({ target }) => {
-              const style = karaokeStyles[target.selectedIndex];
-              setKaraoke(style);
-              save('karaoke', style === 'Off' ? 'off' : style);
-            }}
-          >
-            {karaokeStyles.map((style) => (
-              <option key={style}>{style}</option>
-            ))}
-          </select>
-        </label>
-        <label>
-          Focus mode
-          <input
-            type="checkbox"
-            checked={focusMode}
-            onChange={({ target }) => {
-              setFocusMode(target.checked);
-              save('focusMode', target.checked ? 'on' : 'off');
-            }}
-          />
-        </label>
-        <label>
-          Auto-minimize
-          <input
-            type="checkbox"
-            checked={minimize}
-            onChange={({ target }) => {
-              setMinimize(target.checked);
-              save('minimize', target.checked ? 'on' : 'off');
-            }}
-          />
-        </label>
         <button className="history-open" aria-haspopup="dialog" onClick={() => void showHistory()}>
           <History />
           Reading history
@@ -898,15 +935,6 @@ export default function App({ close, request, range }: Props) {
             Speed <kbd>⌥ ⇧ ↑ / ↓</kbd>
           </div>
         </details>
-        {(['background', 'accent'] as const).map((key) => (
-          <label key={key}>
-            {key === 'background' ? 'Background' : 'Accent'}
-            <input type="color" value={colors[key]} onChange={(event) => changeColors({ ...colors, [key]: event.target.value })} />
-          </label>
-        ))}
-        <button className="reset" onClick={() => changeColors(defaults)}>
-          Reset colors
-        </button>
       </dialog>
       <dialog
         className="history"

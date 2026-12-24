@@ -14,12 +14,12 @@ slider to return to the spoken word. Press it again to turn following off.
 
 To hear only a passage, select it and choose **Read with Companion** from the context
 menu or press **Option+Shift+R** on Mac. Change conflicting shortcuts at
-`chrome://extensions/shortcuts`. The gear opens **Settings** next to the player, where you can choose a voice by
-portrait, hover over a portrait to preview it while idle, or change the background and accent colors. The accent
+`chrome://extensions/shortcuts`. The gear folds **Settings** out from the player. Under **Voice**, hover over a name
+to preview it while idle or click to select it. Under **Player**, adjust auto-minimize, background and accent colors. The accent
 also highlights the current word. **Reset colors** restores navy and yellow.
 Drag the speed slider from 0.5× to 3× in 0.05× steps. Kokoro changes speed live; Mac voices restart at the current word. Changing voices restarts the sentence.
 
-In **Settings**, choose Background, Underline, Bold or Glow for the current word. **Karaoke** offers Glide (default), Firefly, Sound wave, Spotlight and Bouncing ball. Choose Off for static word highlighting. Your choice is saved locally and respects reduced motion. **Focus mode** dims the page around the current paragraph. **Auto-minimize** collapses the player after a few seconds of listening away from the controls. Hover over it to expand. Click outside Settings to dismiss it.
+In **Settings → Reading**, choose Background, Underline, Bold or Glow for the current word. **Karaoke** offers Glide (default), Firefly, Sound wave, Spotlight and Bouncing ball. Choose Off for static word highlighting. Your choice is saved locally and respects reduced motion. **Focus mode** dims the page around the current paragraph. **Auto-minimize** collapses the player after a few seconds of listening away from the controls. Hover over it to expand. Click outside Settings to dismiss it.
 
 **Sleep timer** stops reading 15, 30 or 60 minutes after you set it, including time paused. Choose **End of article** to stop at the current article boundary even if the page appends more content. Choose **Off** to cancel. Timers apply only to the open player.
 
@@ -37,10 +37,10 @@ History stays local and records the page title, origin and path, position, progr
 
 ### Choosing a voice
 
-- **Kokoro AI:** Open **Settings → Download voices** while online. The first download (~94 MB) includes the [timestamped Kokoro model](https://huggingface.co/shawnahmed/Kokoro-82M-v1.0-ONNX-timestamped), tokenizer and two English voices. Choose the left portrait for Heart or the right for Michael. Companion starts loading the selected AI model when the player opens. The first words can still take a few seconds. Kokoro prepares up to four sentences ahead at faster speeds, varies pauses at sentence, paragraph and heading boundaries, and expands common English acronyms, numbers, currencies, ISO and US dates, and web addresses.
+- **Kokoro AI:** Open **Settings → Voice → Download voices** while online. The first download (~94 MB) includes the [timestamped Kokoro model](https://huggingface.co/shawnahmed/Kokoro-82M-v1.0-ONNX-timestamped), tokenizer and two English voices. Select Heart or Michael by name. Companion starts loading the selected AI model when the player opens. The first words can still take a few seconds. Kokoro prepares up to four sentences ahead at faster speeds, varies pauses at sentence, paragraph and heading boundaries, and expands common English acronyms, numbers, currencies, ISO and US dates, and web addresses.
 - **Mac voices:** Install Karen or Daniel in macOS Accessibility settings. No Kokoro download is needed.
 
-Choose **Settings → Remove AI voices** to delete the downloaded files and free about 94 MB. This stops Kokoro playback and switches to an available Mac voice if needed. You can download the voices again from Settings.
+Choose **Settings → Voice → Remove AI voices** to delete the downloaded files and free about 94 MB. This stops Kokoro playback and switches to an available Mac voice if needed. You can download the voices again from Settings.
 
 Kokoro runs in Chrome using bundled WebAssembly. The download fetches model data from Hugging Face, not executable code. Reading text stays on the device. No helper app, account, API key or server is required. The preview and extension have separate caches; clearing their storage requires a new download.
 
@@ -87,9 +87,7 @@ npm run dev:api   # run the API at http://localhost:3000
 
 After a rebuild, reload the extension in `chrome://extensions`, refresh the page and reopen the reader.
 
-`npm run dev:ui` opens a sample article using Kokoro or the browser's Web Speech API. Use **Compare all** to
-preview the original and ten alternative players in dark or light mode. Use **Karaoke** to compare the five styles during playback or run **Silent preview** without a voice. Choosing a design changes
-the test page only. Use the unpacked extension to test Chrome TTS, toolbar injection and shortcuts.
+`npm run dev:ui` opens a sample article using Kokoro or the browser's Web Speech API. Try the player and **Settings** in dark or light mode. Use **Karaoke** to compare the five styles during playback or run **Silent preview** without a voice. Use the unpacked extension to test Chrome TTS, toolbar injection and shortcuts.
 
 ## Scripts
 
