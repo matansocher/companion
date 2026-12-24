@@ -313,7 +313,6 @@ input[type='checkbox'] {
   accent-color: var(--accent);
   cursor: pointer;
 }
-.settings-action,
 .entry {
   border-top: 1px solid var(--rule);
   border-radius: 0;
@@ -321,9 +320,28 @@ input[type='checkbox'] {
   text-align: left;
 }
 .settings-action {
-  height: 34px;
+  position: relative;
+  height: 30px;
+  margin: 2px -7px;
+  padding-inline: 7px;
+  border-radius: 9px;
   justify-content: start;
   gap: 8px;
+}
+.settings-action::before {
+  content: '';
+  position: absolute;
+  inset: -2px 7px auto;
+  border-top: 1px solid var(--rule);
+}
+.settings-action:hover:enabled,
+.settings-action:focus-visible {
+  background-color: color-mix(in srgb, var(--ink) 6%, transparent);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .settings-action {
+    transition: background-color 150ms ease-out;
+  }
 }
 #shortcuts div {
   margin-top: 14px;
