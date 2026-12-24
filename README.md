@@ -19,7 +19,7 @@ portrait, hover over a portrait to preview it while idle, or change the backgrou
 also highlights the current word. **Reset colors** restores navy and yellow.
 Drag the speed slider from 0.5× to 3× in 0.05× steps. Kokoro changes speed live; Mac voices restart at the current word. Changing voices restarts the sentence.
 
-In **Settings**, choose Background, Underline, Bold or Glow for the current word. **Karaoke** underlines the word as it highlights, with a short fade unless reduced motion is enabled. **Focus mode** dims the page around the current paragraph. **Auto-minimize** collapses the player after a few seconds of listening away from the controls. Hover over it to expand. Click outside Settings to dismiss it.
+In **Settings**, choose Background, Underline, Bold or Glow for the current word. **Karaoke** glides the underline and background together between words and fades across line breaks. With reduced motion, the marker moves instantly. **Focus mode** dims the page around the current paragraph. **Auto-minimize** collapses the player after a few seconds of listening away from the controls. Hover over it to expand. Click outside Settings to dismiss it.
 
 **Sleep timer** stops reading 15, 30 or 60 minutes after you set it, including time paused. Choose **End of article** to stop at the current article boundary even if the page appends more content. Choose **Off** to cancel. Timers apply only to the open player.
 

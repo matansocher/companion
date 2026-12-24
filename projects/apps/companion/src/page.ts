@@ -171,26 +171,52 @@ export function highlights(player: HTMLElement, marker: HTMLElement) {
   let lastScroll = -Infinity;
   let karaoke = true;
   let animation: Animation | undefined;
+  let lastCue = -Infinity;
+  let outgoing: HTMLElement | undefined;
+  function removeOutgoing() {
+    outgoing?.remove();
+    outgoing = undefined;
+  }
   function align(animate = false) {
     if (!current) return;
     const rect = current.getBoundingClientRect();
     avoidWord(player, rect);
     if (!karaoke) return;
-    // Keep each fragment anchored to the highlighted text, even across a line wrap.
+    const now = performance.now();
+    const duration = Math.min(150, (now - lastCue) * 0.7);
+    if (animate) lastCue = now;
+    const smooth = animate && duration > 16 && !matchMedia('(prefers-reduced-motion: reduce)').matches;
     const fragments = Array.from(current.getClientRects()).filter((part) => part.width > 0);
+    // Sample the in-flight position before retargeting a fast sequence of cues.
+    const previous = smooth && !marker.hidden && marker.childElementCount === 1 ? marker.firstElementChild?.getBoundingClientRect() : undefined;
+    const next = fragments[0];
+    const glide = previous && next && fragments.length === 1 && Math.abs(previous.bottom - next.bottom - 2) < next.height / 2;
+    removeOutgoing();
+    if (animate) animation?.cancel();
+    if (smooth && previous && next && !glide) {
+      const tail = marker.cloneNode(true);
+      if (tail instanceof HTMLElement) {
+        outgoing = tail;
+        marker.after(tail);
+        tail.animate([{ opacity: 1 }, { opacity: 0 }], { duration, easing: 'ease-out', fill: 'forwards' }).onfinish = () => tail.remove();
+      }
+    }
     marker.hidden = !fragments.length;
     while (marker.children.length > fragments.length) marker.lastElementChild?.remove();
     fragments.forEach((part, index) => {
       const line = marker.children[index] ?? marker.appendChild(document.createElement('span'));
       if (!(line instanceof HTMLElement)) return;
       line.style.left = `${part.left}px`;
-      line.style.top = `${part.bottom}px`;
+      line.style.top = `${part.top}px`;
+      line.style.height = `${part.height + 2}px`;
       line.style.width = `${part.width}px`;
     });
-    if (!animate) return;
-    animation?.cancel();
-    if (!marker.hidden && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      animation = marker.animate([{ opacity: 0.65 }, { opacity: 1 }], { duration: 80, easing: 'ease-out' });
+    if (!smooth || !next) return;
+    if (glide && previous) {
+      const from = `translate(${previous.left - next.left}px, ${previous.top - next.top}px) scaleX(${previous.width / next.width})`;
+      animation = marker.children[0].animate([{ transform: from }, { transform: 'none' }], { duration, easing: 'cubic-bezier(.2,.7,.25,1)' });
+    } else {
+      animation = marker.animate([{ opacity: 0 }, { opacity: 1 }], { duration, easing: 'ease-out' });
     }
   }
   const reposition = () => align();
@@ -198,6 +224,8 @@ export function highlights(player: HTMLElement, marker: HTMLElement) {
   window.addEventListener('resize', reposition);
   function clear() {
     animation?.cancel();
+    removeOutgoing();
+    lastCue = -Infinity;
     marker.hidden = true;
     sentence.clear();
     word.clear();
@@ -239,10 +267,13 @@ export function highlights(player: HTMLElement, marker: HTMLElement) {
     follow,
     reposition,
     configure(accent: string, ink: string, mode: HighlightStyle, motion: boolean) {
+      animation?.cancel();
+      removeOutgoing();
       karaoke = motion;
+      marker.toggleAttribute('data-fill', motion && mode === 'Background');
       marker.hidden = !motion || !current;
       const styles = {
-        Background: `background-color: ${accent}; color: ${ink};`,
+        Background: motion ? '' : `background-color: ${accent}; color: ${ink};`,
         Underline: motion ? '' : `text-decoration: underline 3px ${accent};`,
         Bold: 'text-shadow: 0.6px 0 currentColor, -0.6px 0 currentColor;',
         Glow: `text-shadow: 0 0 3px ${accent}, 0 0 7px ${accent};`,

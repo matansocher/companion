@@ -200,10 +200,13 @@ dialog {
 }
 .karaoke span {
   position: fixed;
-  height: 2px;
-  border-radius: 2px;
-  background: var(--accent);
+  border-bottom: 2px solid var(--accent);
+  transform-origin: top left;
   pointer-events: none;
+}
+.karaoke[data-fill] span {
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--accent) 28%, transparent);
 }
 dialog select {
   background: var(--well);
