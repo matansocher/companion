@@ -74,10 +74,10 @@ select:focus-visible {
   line-height: 1;
   padding: 5px 13px 8px;
 }
-#prev {
+.switcher button:first-child {
   border-radius: 10px 0 0 10px;
 }
-#next {
+.switcher button:last-child {
   border-radius: 0 10px 10px 0;
 }
 select {
@@ -86,6 +86,27 @@ select {
 #compare {
   background: var(--ink);
   color: var(--paper);
+}
+.motion-tools {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  width: 100%;
+  gap: 8px;
+}
+.motion-tools label,
+#sample[aria-pressed='true'] {
+  color: var(--selected);
+}
+.motion-tools .switcher {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+#motion {
+  min-width: 0;
+}
+#sample[aria-pressed='true'] {
+  border-color: currentColor;
 }
 dialog {
   position: fixed;
@@ -138,7 +159,7 @@ article :is(p, div) {
   font:
     21px/1.7 Georgia,
     serif;
-  scroll-margin-top: 150px;
+  scroll-margin-top: 190px;
 }
 aside {
   color: var(--muted);
@@ -173,6 +194,16 @@ aside {
   }
 }
 @media (max-width: 560px) {
+  .motion-tools {
+    gap: 6px;
+  }
+  .motion-tools label {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+  .motion-tools .switcher {
+    flex: 1;
+  }
   .switcher {
     flex-basis: 100%;
   }

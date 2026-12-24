@@ -86,7 +86,7 @@ npm run dev:api   # run the API at http://localhost:3000
 After a rebuild, reload the extension in `chrome://extensions`, refresh the page and reopen the reader.
 
 `npm run dev:ui` opens a sample article using Kokoro or the browser's Web Speech API. Use **Compare all** to
-preview the original and ten alternative players in dark or light mode. Choosing a design changes
+preview the original and ten alternative players in dark or light mode. Use **Karaoke** to compare Glide with ten other highlights during playback or run **Silent preview** without a voice. Choosing a design changes
 the test page only. Use the unpacked extension to test Chrome TTS, toolbar injection and shortcuts.
 
 ## Scripts
