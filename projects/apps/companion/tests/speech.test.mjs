@@ -211,6 +211,85 @@ test('Kokoro buffers two sentences without playing early or regenerating them on
   assert.equal(players.length, 2);
 });
 
+test('rewinding to a word reuses earlier audio and realigns cues across chunks and the next sentence', async (t) => {
+  const { requests, players, reply } = mockAudio(t);
+  const source = 'First word here';
+  playAI(source, 'Heart', 1, () => {}, ['Next']);
+  t.mock.timers.tick(150);
+  const { id } = requests[0];
+  reply({
+    id,
+    samples: new Float32Array(24000),
+    cues: [
+      { time: 0, charIndex: 0, length: 5 },
+      { time: 0.5, charIndex: 6, length: 4 },
+    ],
+  });
+  reply({ id, samples: new Float32Array(24000), cues: [{ time: 0.1, charIndex: 11, length: 4 }] });
+  reply({ id, end: true });
+  reply({ id, samples: new Float32Array(24000), cues: [] });
+  reply({ id, end: true });
+  players[0].onended();
+  players[1].onended();
+  playAI('Next', 'Heart', 1, () => {});
+  await Promise.resolve();
+  t.mock.timers.tick(8000);
+  const events = [];
+  playAI('word here', 'Heart', 1.5, (event) => events.push(event), ['Next'], 0, source);
+  await Promise.resolve();
+  assert.equal(players[3].playbackRate, 1.5);
+  const wav = await (await fetch(players[3].src)).arrayBuffer();
+  assert.equal(wav.byteLength, 44 + 12000 * 2);
+  players[3].currentTime = 0;
+  players[3].onended();
+  players[4].currentTime = 0.2;
+  players[4].onended();
+  assert.deepEqual(events, [{ type: 'word', charIndex: 0, length: 4 }, { type: 'word', charIndex: 5, length: 4 }, { type: 'end' }]);
+  playAI('Next', 'Heart', 1, () => {});
+  await Promise.resolve();
+  assert.equal(players.length, 6);
+  assert.equal(requests.filter((r) => r.action === 'speak').length, 2);
+});
+
+test('replay is bounded, voice-specific and expires after idle time', async (t) => {
+  const { requests, players, reply } = mockAudio(t);
+  for (let i = 0; i < 7; i++) {
+    playAI(String(i), 'Heart', 1, () => {});
+    t.mock.timers.tick(150);
+    const { id } = requests.at(-1);
+    reply({ id, samples: Float32Array.of(0), cues: [] });
+    reply({ id, end: true });
+    players.at(-1).onended();
+  }
+  for (const [text, voice] of [
+    ['0', 'Heart'],
+    ['1', 'Michael'],
+    ['1', 'Heart'],
+  ]) {
+    playAI(text, voice, 1, () => {});
+    await Promise.resolve();
+    t.mock.timers.tick(150);
+  }
+  assert.equal(players.length, 8);
+  assert.deepEqual(
+    requests
+      .filter((r) => r.action === 'speak')
+      .slice(7)
+      .map((r) => [r.text, r.voice]),
+    [
+      ['0', 'Heart'],
+      ['1', 'Michael'],
+    ],
+  );
+  players.at(-1).onended();
+  t.mock.timers.tick(60000);
+  playAI('1', 'Heart', 1, () => {});
+  await Promise.resolve();
+  t.mock.timers.tick(150);
+  assert.equal(players.length, 8);
+  assert.equal(requests.at(-1).action, 'speak');
+});
+
 test('warmup replies never interrupt live rate changes or replace the queued revision', async (t) => {
   const { requests, players, reply } = mockAudio(t);
   const events = [];

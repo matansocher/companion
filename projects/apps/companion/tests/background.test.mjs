@@ -46,7 +46,7 @@ test('warmup leaves the AI owner connected and only that owner can update the li
   });
   const reader = port('companion-speech');
   runtime.onConnect.emit(reader);
-  const request = { action: 'speak', voice: 'Heart', text: 'One', rate: 1, ahead: [], pauseMs: 250 };
+  const request = { action: 'speak', voice: 'Heart', text: 'One', source: 'Start One', rate: 1, ahead: [], pauseMs: 250 };
   reader.onMessage.emit(request);
   const rate = { action: 'rate', rate: 2, ahead: ['Two', 'Three'] };
   reader.onMessage.emit(rate);

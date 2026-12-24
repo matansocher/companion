@@ -27,6 +27,8 @@ Kokoro supports play/pause through Chrome's Media Session API. Mac media keys, h
 
 While the reader is open, hold **Option+Shift** (Alt+Shift) and press **P** to play or pause, **←** to rewind about five seconds, or **↑ / ↓** to change speed. Shortcuts leave text fields and editors alone.
 
+Kokoro keeps up to five previous sentences plus the current one in memory for replay, capped at 16 MiB. Rewinding to a cached word reuses the audio at your current speed. The cache clears after a minute of inactivity or when the audio engine unloads. No replay audio is saved to disk.
+
 ### Reading history
 
 Press Play when returning to an unfinished page to resume at the saved word. **Settings → Reading history** shows recent pages and approximate progress by block. Select the current entry to resume, or open another page and click the Companion toolbar icon there. Use **Clear history** to remove saved entries.

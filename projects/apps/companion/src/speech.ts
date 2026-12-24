@@ -84,7 +84,7 @@ export async function localVoices() {
 let port: chrome.runtime.Port | undefined;
 let previewAI = false;
 
-export function speak(text: string, voiceName: string, rate: number, onEvent: (event: chrome.tts.TtsEvent) => void, ahead: string[] = [], pauseMs = 0) {
+export function speak(text: string, voiceName: string, rate: number, onEvent: (event: chrome.tts.TtsEvent) => void, ahead: string[] = [], pauseMs = 0, source?: string) {
   if (extension) {
     const connection = chrome.runtime.connect({ name: 'companion-speech' });
     port = connection;
@@ -105,14 +105,14 @@ export function speak(text: string, voiceName: string, rate: number, onEvent: (e
       }
       onEvent(event);
     });
-    connection.postMessage({ action: 'speak', text, voice: voiceName, rate, ahead, pauseMs });
+    connection.postMessage({ action: 'speak', text, voice: voiceName, rate, ahead, pauseMs, source });
     return () => {
       release();
       connection.disconnect();
     };
   }
   previewAI = aiVoices.includes(voiceName);
-  if (previewAI) return playAI(text, voiceName, rate, onEvent, ahead, pauseMs).stop;
+  if (previewAI) return playAI(text, voiceName, rate, onEvent, ahead, pauseMs, source).stop;
   const voice = speechSynthesis.getVoices().find((v) => v.localService && v.name === voiceName);
   if (!voice) return onEvent({ type: 'error', errorMessage: 'Choose an installed English voice.' });
   const utterance = new SpeechSynthesisUtterance(text);

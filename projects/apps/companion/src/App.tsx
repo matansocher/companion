@@ -483,7 +483,7 @@ export default function App({ close, request, range }: Props) {
       }
     };
     const speed = rateForSpeech();
-    const cancel = speak(text, speaker, speed, onEvent, upcoming(speed), pauseAfter());
+    const cancel = speak(text, speaker, speed, onEvent, upcoming(speed), pauseAfter(), offset ? line?.text : undefined);
     return () => {
       if (!live) return;
       live = false;

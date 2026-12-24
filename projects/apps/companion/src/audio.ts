@@ -55,8 +55,45 @@ let requestId = 0;
 let revision = 0;
 const warming = new Map<number, { resolve: () => void; reject: (error: Error) => void }>();
 let active: ReturnType<typeof playback> | undefined;
-type SentenceAudio = { text: string; voice: string; chunks: AudioChunk[]; finished: boolean; error?: string };
+type SentenceAudio = { text: string; voice: string; chunks: AudioChunk[]; finished: boolean; error?: string; source?: string; skipCache?: boolean };
 const buffer: SentenceAudio[] = [];
+// Five previous sentences plus the current one, bounded even for unpunctuated pages.
+const recent: SentenceAudio[] = [];
+const maxReplayBytes = 16 * 1024 * 1024;
+let replayExpiry: number | undefined;
+function audioBytes(sentence: SentenceAudio) {
+  return sentence.chunks.reduce((total, chunk) => total + chunk.samples.byteLength, 0);
+}
+
+function remember(sentence: SentenceAudio) {
+  if (sentence.skipCache || !sentence.finished || sentence.error !== undefined || !sentence.chunks.length || audioBytes(sentence) > maxReplayBytes) return;
+  const previous = recent.findIndex((entry) => entry.text === sentence.text && entry.voice === sentence.voice);
+  if (previous >= 0) recent.splice(previous, 1);
+  recent.unshift(sentence);
+  while (recent.length > 6 || recent.reduce((total, entry) => total + audioBytes(entry), 0) > maxReplayBytes) recent.pop();
+}
+
+function queuedSentence(text: string, voice: string, source = text): SentenceAudio {
+  const cached = recent.find((entry) => entry.voice === voice && (entry.text === text || (entry.source === source && entry.text.endsWith(text))));
+  if (cached) {
+    const offset = cached.text.length - text.length;
+    if (!offset) return cached;
+    for (const [index, chunk] of cached.chunks.entries()) {
+      const cue = chunk.cues.find((word) => word.charIndex === offset);
+      if (!cue) continue;
+      // The reader adds the starting offset back when painting each word.
+      const chunks = cached.chunks.slice(index).map(({ samples, cues }, i) => {
+        const skip = i === 0 ? Math.floor(cue.time * 24000) : 0;
+        return {
+          samples: samples.subarray(skip),
+          cues: cues.filter((word) => word.charIndex >= offset).map((word) => ({ ...word, charIndex: word.charIndex - offset, time: Math.max(0, word.time - skip / 24000) })),
+        };
+      });
+      return { text, voice, chunks, finished: true, skipCache: true };
+    }
+  }
+  return { text, voice, source, chunks: [], finished: false };
+}
 let expiry: number | undefined;
 let handoff: { media: NonNullable<ReturnType<typeof mediaControls>>; paused: boolean } | undefined;
 
@@ -114,6 +151,8 @@ function playback(worker: Worker, sentence: SentenceAudio, rate: number, emit: (
   handoff = undefined;
   let stopped = false;
   let playAttempt = 0;
+  let chunkIndex = 0;
+  let playedBytes = 0;
   const media = mediaControls((action) => {
     if (stopped && handoff && handoff.media === media) {
       handoff.paused = action === 'pause';
@@ -127,8 +166,9 @@ function playback(worker: Worker, sentence: SentenceAudio, rate: number, emit: (
   function extendQueue() {
     const { voice } = sentence;
     for (const text of ahead.slice(buffer.length - 1)) {
-      buffer.push({ text, voice, chunks: [], finished: false });
-      worker.postMessage({ action: 'speak', text, voice, id: revision });
+      const entry = queuedSentence(text, voice);
+      buffer.push(entry);
+      if (!entry.finished) worker.postMessage({ action: 'speak', text, voice, id: revision });
     }
   }
   function clear() {
@@ -144,6 +184,10 @@ function playback(worker: Worker, sentence: SentenceAudio, rate: number, emit: (
     active = undefined;
     clearTimeout(gapTimer);
     clear();
+    if (chunkIndex && event?.type !== 'error') remember(sentence);
+    replayExpiry = window.setTimeout(() => {
+      recent.length = 0;
+    }, 60000);
     if (event?.type === 'end' && buffer.length > 1) {
       // Keep system controls live while React switches sentence ports.
       if (media) handoff = { media, paused: false };
@@ -169,13 +213,20 @@ function playback(worker: Worker, sentence: SentenceAudio, rate: number, emit: (
   function next() {
     if (stopped || !started || audio || paused || gapTimer !== undefined) return;
     if (sentence.error !== undefined) return fail(sentence.error);
-    const chunk = sentence.chunks.shift();
+    const chunk = sentence.chunks[chunkIndex];
     if (!chunk) {
       if (!sentence.finished) return;
       if (pauseMs <= 0) return stop({ type: 'end' });
       gapStart = performance.now();
       gapTimer = window.setTimeout(() => stop({ type: 'end' }), pauseMs);
       return;
+    }
+    chunkIndex++;
+    playedBytes += chunk.samples.byteLength;
+    if (playedBytes > maxReplayBytes && !sentence.finished) {
+      sentence.chunks.splice(0, chunkIndex);
+      chunkIndex = 0;
+      sentence.skipCache = true;
     }
     const player = new Audio(audioUrl(chunk.samples));
     audio = player;
@@ -235,8 +286,9 @@ function playback(worker: Worker, sentence: SentenceAudio, rate: number, emit: (
   };
 }
 
-export function playAI(text: string, voice: string, rate: number, emit: (event: chrome.tts.TtsEvent) => void, ahead: string[] = [], pauseMs = 0) {
+export function playAI(text: string, voice: string, rate: number, emit: (event: chrome.tts.TtsEvent) => void, ahead: string[] = [], pauseMs = 0, source = text) {
   active?.stop({ type: 'interrupted' });
+  clearTimeout(replayExpiry);
   engine ??= createWorker();
   const worker = engine;
   clearTimeout(expiry);
@@ -246,17 +298,17 @@ export function playAI(text: string, voice: string, rate: number, emit: (event: 
   const continuing = buffer.length > 0;
   if (!continuing) {
     revision = ++requestId;
-    buffer.push({ text, voice, chunks: [], finished: false });
+    buffer.push(queuedSentence(text, voice, source));
   }
   const session = playback(worker, buffer[0], rate, emit, ahead, pauseMs);
   active = session;
   function enqueue() {
     if (active !== session) return;
-    if (!continuing) worker.postMessage({ action: 'speak', text, voice, id: revision });
+    if (!continuing && !buffer[0].finished) worker.postMessage({ action: 'speak', text, voice, id: revision });
     session.start();
   }
   // Debounce manual changes, never a buffered sentence transition.
-  if (continuing) queueMicrotask(enqueue);
+  if (continuing || buffer[0].finished) queueMicrotask(enqueue);
   else window.setTimeout(enqueue, 150);
   return session;
 }
@@ -273,6 +325,8 @@ export function unloadAI(reason = 'AI voices unloaded.') {
   for (const warm of warming.values()) warm.reject(new Error(reason));
   warming.clear();
   active?.stop();
+  clearTimeout(replayExpiry);
+  recent.length = 0;
   if (engine && buffer.length) discard(engine);
   engine?.terminate();
   engine = undefined;
@@ -299,11 +353,13 @@ export function listenForAudio() {
         send({ error: String(error) });
       }
     }
-    port.onMessage.addListener(({ action, text, voice, rate, ahead, pauseMs }: { action: string; text: string; voice: string; rate: number; ahead?: string[]; pauseMs?: number }) => {
-      if (action === 'install' || action === 'warm') void prepare(action);
-      else if (action === 'speak') session = playAI(text, voice, rate, send, ahead, pauseMs);
-      else if (action === 'rate') session?.setRate(rate, ahead ?? []);
-      else if (action === 'pause' || action === 'resume') session?.control(action);
-    });
+    port.onMessage.addListener(
+      ({ action, text, voice, rate, ahead, pauseMs, source }: { action: string; text: string; voice: string; rate: number; ahead?: string[]; pauseMs?: number; source?: string }) => {
+        if (action === 'install' || action === 'warm') void prepare(action);
+        else if (action === 'speak') session = playAI(text, voice, rate, send, ahead, pauseMs, source);
+        else if (action === 'rate') session?.setRate(rate, ahead ?? []);
+        else if (action === 'pause' || action === 'resume') session?.control(action);
+      },
+    );
   });
 }
