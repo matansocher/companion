@@ -1,4 +1,4 @@
-import { ArrowLeft, AudioLines, Check, ChevronDown, ChevronUp, Crosshair, Download, GripVertical, History, Keyboard, Pause, Play, RotateCcw, Settings, Square, X } from 'lucide-react';
+import { ArrowLeft, AudioLines, Check, ChevronDown, ChevronUp, Crosshair, Download, GripVertical, History, Keyboard, LoaderCircle, Pause, Play, RotateCcw, Settings, Square, X } from 'lucide-react';
 import { type MouseEvent as ReactMouseEvent, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import daniel from './daniel.svg';
 import { type Bookmark, forget, pageUrl, readHistory, remember } from './history';
@@ -747,7 +747,8 @@ export default function App({ close, request, range }: Props) {
             }}
           >
             <GripVertical size={15} />
-            <AudioLines size={20} />
+            <AudioLines className="waveform" size={17} />
+            {playing && aiVoices.includes(speaker) && <LoaderCircle className="preparing" size={17} role="status" aria-label="Preparing speech" />}
             <strong>Companion</strong>
           </div>
           {collapsed && (
@@ -775,14 +776,9 @@ export default function App({ close, request, range }: Props) {
           <button title="Close reader" aria-label="Close reader" onClick={close}>
             <X />
           </button>
+          {reading && <progress ref={progress} hidden={collapsed} aria-label="Passage progress" max={1} />}
         </header>
         <div hidden={collapsed}>
-          {reading && <progress ref={progress} aria-label="Passage progress" max={1} />}
-          {reading && !paused && aiVoices.includes(speaker) && (
-            <div className="preparing" role="status">
-              Preparing speech…
-            </div>
-          )}
           <div className="transport">
             <button aria-label="Replay sentence" title="Replay sentence" disabled={!reading} onClick={restart}>
               <RotateCcw />
@@ -919,6 +915,7 @@ export default function App({ close, request, range }: Props) {
                 ))}
                 <option value="article">End of article</option>
               </select>
+              <ChevronDown size={15} aria-hidden="true" />
             </label>
             <label>
               Word style
@@ -937,6 +934,7 @@ export default function App({ close, request, range }: Props) {
                   </option>
                 ))}
               </select>
+              <ChevronDown size={15} aria-hidden="true" />
             </label>
             <label>
               Karaoke
@@ -955,6 +953,7 @@ export default function App({ close, request, range }: Props) {
                   </option>
                 ))}
               </select>
+              <ChevronDown size={15} aria-hidden="true" />
             </label>
             <label>
               Focus mode

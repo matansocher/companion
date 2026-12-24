@@ -53,6 +53,7 @@ label {
   align-items: center;
 }
 header {
+  position: relative;
   gap: 2px;
 }
 .handle {
@@ -68,8 +69,8 @@ header {
 .handle svg:first-child {
   color: var(--subtle);
 }
-.handle svg:nth-child(2) {
-  width: 17px;
+.waveform,
+.preparing {
   color: var(--accent);
 }
 strong {
@@ -152,10 +153,11 @@ button.primary:hover:enabled {
   color: var(--on-accent);
 }
 progress {
-  display: block;
+  position: absolute;
+  bottom: -5px;
+  left: 9px;
   width: calc(100% - 18px);
   height: 3px;
-  margin: 4px 9px;
   appearance: none;
   border: none;
 }
@@ -167,14 +169,22 @@ progress::-webkit-progress-value {
   background: var(--accent);
   border-radius: 4px;
 }
-.preparing {
+.preparing,
+header:has(progress:indeterminate) .waveform:has(+ .preparing) {
   display: none;
-  text-align: center;
-  font-size: 12px;
-  margin-top: 8px;
 }
-progress:indeterminate + .preparing {
+header:has(progress:indeterminate) .preparing {
   display: block;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .preparing {
+    animation: spin 850ms linear infinite;
+  }
+  @keyframes spin {
+    to {
+      transform: rotate(1turn);
+    }
+  }
 }
 footer {
   gap: 10px;
@@ -307,13 +317,26 @@ option[data-motion='Bouncing ball']::before {
   }
 }
 dialog select {
+  appearance: none;
+  text-align: left;
   background: var(--well);
   border: 1px solid var(--rule);
   border-radius: 7px;
-  padding: 3px 6px;
+  padding: 5px 25px 5px 8px;
   min-width: 0;
   width: 118px;
   cursor: pointer;
+}
+dialog label:has(select) {
+  position: relative;
+}
+dialog select + svg {
+  position: absolute;
+  right: 7px;
+  pointer-events: none;
+}
+dialog select:open + svg {
+  transform: rotate(180deg);
 }
 @supports (appearance: base-select) {
   dialog select,
@@ -322,28 +345,18 @@ dialog select {
   }
   dialog select {
     align-items: center;
-    justify-content: space-between;
-    padding: 5px 8px;
+    justify-content: start;
     border-radius: 9px;
-    gap: 3px;
   }
   dialog select:is(:hover, :open, :focus-visible) {
     border-color: var(--accent);
   }
   dialog select::picker-icon {
-    content: '';
-    width: 6px;
-    height: 6px;
-    margin: -3px 2px 0 0;
-    border: solid currentColor;
-    border-width: 0 1.5px 1.5px 0;
-    transform: rotate(45deg);
-  }
-  dialog select:open::picker-icon {
-    transform: translateY(3px) rotate(225deg);
+    display: none;
   }
   dialog select::picker(select) {
-    width: min(160px, 100vw - 16px);
+    box-sizing: border-box;
+    width: anchor-size(width);
     margin-block: 4px;
     padding: 4px;
     border: 1px solid var(--rule);
@@ -357,9 +370,9 @@ dialog select {
     position: relative;
     display: grid;
     grid-template: max-content / max-content;
-    place-content: center;
+    place-content: center start;
     min-height: 34px;
-    padding: 0;
+    padding: 0 18px 0 5px;
     border-radius: 8px;
     color: inherit;
     cursor: pointer;
@@ -376,7 +389,7 @@ dialog select {
   }
   dialog option::checkmark {
     position: absolute;
-    left: 8px;
+    right: 4px;
     top: 50%;
     transform: translateY(-50%);
     color: var(--ink);

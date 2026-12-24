@@ -48,6 +48,8 @@ History stays local and records the page title, origin and path, position, progr
 
 Choose **Settings → Voice → Remove AI voices** to delete the downloaded files and free about 94 MB. This stops Kokoro playback and switches to an available Mac voice if needed. You can download the voices again from Settings.
 
+While Kokoro prepares speech, a spinner replaces the waveform beside Companion, even when the player is minimized.
+
 Kokoro runs in Chrome using bundled WebAssembly. The download fetches model data from Hugging Face, not executable code. Reading text stays on the device. No helper app, account, API key or server is required. The preview and extension have separate caches; clearing their storage requires a new download.
 
 ### Supported pages
