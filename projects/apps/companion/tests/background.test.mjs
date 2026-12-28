@@ -71,8 +71,10 @@ test('warmup leaves the AI owner connected and only that owner can update the li
   assert.deepEqual(audio[0].messages, [{ ...request, rate: 2, ahead: rate.ahead }]);
   const warm = port('kokoro-warm');
   runtime.onConnect.emit(warm);
+  const opening = { texts: ['One', 'Two'], voice: 'Heart' };
+  warm.onMessage.emit({ opening });
   await new Promise(setImmediate);
-  assert.deepEqual(audio[1].messages, [{ action: 'warm' }]);
+  assert.deepEqual(audio[1].messages, [{ action: 'warm', opening }]);
   audio[1].onMessage.emit({ ready: true });
   assert.deepEqual(warm.messages, [{ ready: true }]);
   assert.ok(!reader.closed && !audio[0].closed);

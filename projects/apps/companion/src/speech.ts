@@ -1,4 +1,4 @@
-import { controlAI, playAI, setPlaybackRate, unloadAI, warmAudio } from './audio.ts';
+import { controlAI, type Opening, playAI, setPlaybackRate, unloadAI, warmAudio } from './audio.ts';
 import { aiVoices, cachedFiles, clearPreviewFiles, completeInstall, download } from './kokoro.ts';
 
 export type Sentence = { text: string; offset: number };
@@ -50,7 +50,7 @@ export async function removeAI() {
   }
 }
 
-function prepareAI(name: 'kokoro-install' | 'kokoro-warm', update?: (progress: number) => void) {
+function prepareAI(name: 'kokoro-install' | 'kokoro-warm', update?: (progress: number) => void, opening?: Opening) {
   return new Promise<void>((resolve, reject) => {
     const connection = chrome.runtime.connect({ name });
     connection.onDisconnect.addListener(() => reject(new Error(chrome.runtime.lastError?.message || 'Voice preparation interrupted.')));
@@ -60,6 +60,7 @@ function prepareAI(name: 'kokoro-install' | 'kokoro-warm', update?: (progress: n
       else reject(new Error(event.error));
       connection.disconnect();
     });
+    connection.postMessage({ opening });
   });
 }
 
@@ -67,8 +68,8 @@ export function installAI(update: (progress: number) => void) {
   return extension ? prepareAI('kokoro-install', update) : download(update);
 }
 
-export async function warmAI(): Promise<void> {
-  return extension ? prepareAI('kokoro-warm') : warmAudio();
+export async function warmAI(opening?: Opening): Promise<void> {
+  return extension ? prepareAI('kokoro-warm', undefined, opening) : warmAudio(opening);
 }
 
 export async function localVoices() {
