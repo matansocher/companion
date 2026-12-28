@@ -22,8 +22,8 @@ import { type MouseEvent as ReactMouseEvent, type ReactNode, useCallback, useEff
 import daniel from './daniel.svg';
 import { type Bookmark, forget, listeningClock, listeningTime, pageUrl, readHistory, remember } from './history';
 import karen from './karen.svg';
-import Moonbeam from './Moonbeam';
 import { aiVoices } from './kokoro';
+import Moonbeam from './Moonbeam';
 import { animated, articleBlocks, capture, clickedWord, highlights, type HighlightStyle, highlightStyles, type Passage, readHighlight, readingBlocks, selectionRange } from './page';
 import ParagraphButtons from './ParagraphButtons';
 import { move, placeSettings, readAnchor, restore, snap } from './position';
@@ -233,15 +233,27 @@ export default function App({ close, request, range }: Props) {
     if (!passage && panel.current && !drag.current) restore(panel.current, anchor.current);
   }, [passage]);
 
-  function resume(entry: Bookmark) {
+  function locateBookmark(entry: Bookmark): Reading | undefined {
     const target = article[entry.block];
     const next = target && capture(target);
-    if (!next || next.lines[entry.index]?.text.length !== entry.length || entry.start >= entry.length) {
+    if (!next || next.lines[entry.index]?.text.length !== entry.length || entry.start >= entry.length) return;
+    return { passage: next, index: entry.index, start: entry.start };
+  }
+
+  function resume(entry: Bookmark) {
+    const next = locateBookmark(entry);
+    if (!next) {
       setBookmark(undefined);
       return stop('This page changed. Choose a paragraph to restart.');
     }
     stop();
-    setReading({ passage: next, index: entry.index, start: entry.start });
+    setReading(next);
+  }
+
+  // What Play would read now. Preloading uses the same choice.
+  const resumable = !selection && bookmark && bookmark.percent < 100 && bookmark.url === pageUrl() ? bookmark : undefined;
+  function startTarget() {
+    return selection ?? article.find((item) => item.getBoundingClientRect().bottom > 0) ?? article[0];
   }
 
   function start(target: HTMLElement | Range) {
@@ -272,10 +284,10 @@ export default function App({ close, request, range }: Props) {
     if (reading) {
       if (!paused || !restartOnResume.current) control(paused ? 'resume' : 'pause');
       syncPause(!paused);
-    } else if (!selection && bookmark && bookmark.percent < 100 && bookmark.url === pageUrl()) {
-      resume(bookmark);
+    } else if (resumable) {
+      resume(resumable);
     } else if (selection || items.length) {
-      start(selection ?? article.find((item) => item.getBoundingClientRect().bottom > 0) ?? article[0]);
+      start(startTarget());
     }
   }
 
@@ -329,11 +341,6 @@ export default function App({ close, request, range }: Props) {
       if (!extension) speechSynthesis.removeEventListener('voiceschanged', refreshVoices);
     };
   }, []);
-
-  useEffect(() => {
-    // Warmup is speculative; actual playback retries and surfaces any persistent failure.
-    if (aiVoices.includes(voice)) void warmAI().catch((reason: unknown) => console.warn('Could not preload Kokoro:', reason));
-  }, [voice]);
 
   const checkSource = useEffectEvent(() => {
     if (line && !passage?.locate(line.offset, line.offset + line.text.length)) stop('The page changed. Choose a paragraph to restart.');
@@ -525,25 +532,58 @@ export default function App({ close, request, range }: Props) {
     const percent = Math.min(99, Math.round(((position + fraction) / article.length) * 100));
     pending.current = { url, title: document.title.slice(0, 160) || location.hostname, block: position, index: reading.index, start, length: line.text.length, percent, updated: Date.now() };
   });
-  function lookAhead(speed: number) {
-    if (!reading || !passage || !aiVoices.includes(voice)) return [];
-    const count = Math.max(2, Math.min(4, Math.ceil(speed + 0.5)));
-    const lines = passage.lines.slice(reading.index + 1, reading.index + 1 + count);
+  function lookAhead(speed: number, from = reading) {
+    if (!from?.passage || !aiVoices.includes(voice)) return [];
+    const { target, lines } = from.passage;
     // A selection ends at its own boundary, even if more blocks follow it.
-    for (let i = position + 1; position >= 0 && lines.length < count && i < flow.length; i++) {
-      const next = capture(flow[i]);
-      if (!next) break;
-      lines.push(...next.lines.slice(0, count - lines.length));
-    }
+    const block = target instanceof HTMLElement ? target : undefined;
+    const sequence = block && !article.includes(block) ? items : article;
+    const place = block ? sequence.indexOf(block) : -1;
+    const following = place >= 0 ? sequence.slice(place + 1) : [];
+    // Faster speech drains the buffer sooner, so buffer by listening time: about 40 seconds at 15 characters per second.
+    const budget = 600 * speed;
     const ahead: string[] = [];
-    for (const { text } of lines) {
-      // Avoid buffering minutes of audio for unpunctuated text.
-      if (text.length > 1000) break;
-      ahead.push(text);
+    let size = 0;
+    let queue = lines.slice(from.index + 1);
+    for (;;) {
+      for (const { text } of queue) {
+        // Avoid buffering minutes of audio for unpunctuated text.
+        if (text.length > 1000 || ahead.length >= 30 || (ahead.length >= 2 && size >= budget)) return ahead;
+        ahead.push(text);
+        size += text.length;
+      }
+      const next = following.shift();
+      const captured = next && capture(next);
+      if (!captured) return ahead;
+      queue = captured.lines;
     }
-    return ahead;
   }
-  const upcoming = useEffectEvent(lookAhead);
+  const upcoming = useEffectEvent((speed: number) => lookAhead(speed));
+  function findOpening() {
+    let next: Reading | undefined;
+    if (resumable) next = locateBookmark(resumable);
+    else {
+      const target = startTarget();
+      if (target) next = { passage: capture(target), index: 0 };
+    }
+    const first = next?.passage?.lines[next.index];
+    if (!first) return;
+    const offset = next?.start ?? 0;
+    const text = first.text.slice(offset);
+    if (text.length > 1000) return;
+    return { texts: [text, ...lookAhead(rate, next)], voice, source: offset ? first.text : undefined };
+  }
+  const preload = useEffectEvent(() => {
+    // Preloading is speculative; actual playback retries and surfaces any persistent failure.
+    void warmAI(findOpening()).catch((reason: unknown) => console.warn('Could not preload Kokoro:', reason));
+  });
+  const stopped = !reading;
+  useEffect(() => {
+    if (!stopped || !aiVoices.includes(voice)) return;
+    // Let history load and a dragged selection settle first.
+    const timer = window.setTimeout(preload, 300);
+    return () => clearTimeout(timer);
+  }, [stopped, voice, items, selection, bookmark]);
   const pauseAfter = useEffectEvent(() => {
     if (!reading || !passage) return 0;
     if (reading.index + 1 < passage.lines.length) return 60;

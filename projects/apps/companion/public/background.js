@@ -182,7 +182,7 @@ function stopOwner() {
 chrome.runtime.onConnect.addListener((port) => {
   if ((port.name === 'kokoro-install' || port.name === 'kokoro-warm') && port.sender?.tab) {
     const action = port.name === 'kokoro-install' ? 'install' : 'warm';
-    connectAudio(port, { action }, (event) => port.postMessage(event));
+    port.onMessage.addListener(({ opening }) => connectAudio(port, { action, opening }, (event) => port.postMessage(event)));
     return;
   }
   if (port.name !== 'companion-speech' || !port.sender.tab) return;

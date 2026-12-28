@@ -16,6 +16,8 @@ function createWorker() {
       return;
     }
     if (data.id !== revision || 'ready' in data) return;
+    // A speculative failure must not reach playback, which retries from scratch.
+    if (preloaded && 'error' in data) return discard(worker);
     const entry = buffer.find((item) => !item.finished);
     if (!entry) return;
     if ('samples' in data) entry.chunks.push(data);
@@ -57,6 +59,8 @@ const warming = new Map<number, { resolve: () => void; reject: (error: Error) =>
 let active: ReturnType<typeof playback> | undefined;
 type SentenceAudio = { text: string; voice: string; chunks: AudioChunk[]; finished: boolean; error?: string; source?: string; skipCache?: boolean };
 const buffer: SentenceAudio[] = [];
+// The buffer holds an opening that nobody has played yet.
+let preloaded = false;
 // Five previous sentences plus the current one, bounded even for unpunctuated pages.
 const recent: SentenceAudio[] = [];
 const maxReplayBytes = 16 * 1024 * 1024;
@@ -97,12 +101,32 @@ function queuedSentence(text: string, voice: string, source = text): SentenceAud
 let expiry: number | undefined;
 let handoff: { media: NonNullable<ReturnType<typeof mediaControls>>; paused: boolean } | undefined;
 
-export function warmAudio() {
+export type Opening = { texts: string[]; voice: string; source?: string };
+
+// Fill the playback buffer before Play, so playAI continues from it like a sentence transition.
+function preload(worker: Worker, { texts, voice, source }: Opening) {
+  // Never take the buffer from a reader that is playing, paused or between sentences.
+  if (active || (buffer.length && !preloaded)) return;
+  clearTimeout(expiry);
+  expiry = window.setTimeout(() => discard(worker), 5 * 60000);
+  if (buffer.length === texts.length && buffer.every((entry, i) => entry.voice === voice && entry.text === texts[i])) return;
+  buffer.length = 0;
+  revision = ++requestId;
+  preloaded = true;
+  for (const [i, text] of texts.entries()) {
+    const entry = queuedSentence(text, voice, i === 0 ? source : text);
+    buffer.push(entry);
+    if (!entry.finished) worker.postMessage({ action: 'speak', text, voice, id: revision });
+  }
+}
+
+export function warmAudio(opening?: Opening) {
   return new Promise<void>((resolve, reject) => {
     engine ??= createWorker();
     const id = ++requestId;
     warming.set(id, { resolve, reject });
     engine.postMessage({ action: 'warm', id });
+    if (opening?.texts.length) preload(engine, opening);
   });
 }
 
@@ -110,6 +134,7 @@ function discard(worker: Worker) {
   clearTimeout(expiry);
   handoff?.media.release();
   handoff = undefined;
+  preloaded = false;
   buffer.length = 0;
   worker.postMessage({ action: 'stop' });
 }
@@ -296,6 +321,7 @@ export function playAI(text: string, voice: string, rate: number, emit: (event: 
   // Slowing down can shrink the requested window; let already queued audio drain.
   if (buffer.some((entry, i) => entry.voice !== voice || (i < texts.length && entry.text !== texts[i]))) discard(worker);
   const continuing = buffer.length > 0;
+  preloaded = false;
   if (!continuing) {
     revision = ++requestId;
     buffer.push(queuedSentence(text, voice, source));
@@ -344,9 +370,9 @@ export function listenForAudio() {
       connected = false;
       session?.stop();
     });
-    async function prepare(action: 'warm' | 'install') {
+    async function prepare(action: 'warm' | 'install', opening?: Opening) {
       try {
-        if (action === 'warm') await warmAudio();
+        if (action === 'warm') await warmAudio(opening);
         else await download((progress) => send({ progress }));
         send({ ready: true });
       } catch (error) {
@@ -354,8 +380,26 @@ export function listenForAudio() {
       }
     }
     port.onMessage.addListener(
-      ({ action, text, voice, rate, ahead, pauseMs, source }: { action: string; text: string; voice: string; rate: number; ahead?: string[]; pauseMs?: number; source?: string }) => {
-        if (action === 'install' || action === 'warm') void prepare(action);
+      ({
+        action,
+        text,
+        voice,
+        rate,
+        ahead,
+        pauseMs,
+        source,
+        opening,
+      }: {
+        action: string;
+        text: string;
+        voice: string;
+        rate: number;
+        ahead?: string[];
+        pauseMs?: number;
+        source?: string;
+        opening?: Opening;
+      }) => {
+        if (action === 'install' || action === 'warm') void prepare(action, opening);
         else if (action === 'speak') session = playAI(text, voice, rate, send, ahead, pauseMs, source);
         else if (action === 'rate') session?.setRate(rate, ahead ?? []);
         else if (action === 'pause' || action === 'resume') session?.control(action);

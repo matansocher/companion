@@ -211,6 +211,58 @@ test('Kokoro buffers two sentences without playing early or regenerating them on
   assert.equal(players.length, 2);
 });
 
+// Closing the engine rejects a warmup that never finished loading.
+const preload = (opening) => void warmAI(opening).catch(() => {});
+
+test('a preloaded opening stays silent, then plays at once and keeps extending', async (t) => {
+  const { requests, players, reply } = mockAudio(t);
+  const spoken = () => requests.filter((r) => r.action === 'speak').map((r) => r.text);
+  const opening = { texts: ['One', 'Two'], voice: 'Heart' };
+  preload(opening);
+  preload(opening);
+  assert.deepEqual(spoken(), ['One', 'Two']);
+  const { id } = requests.find((r) => r.action === 'speak');
+  reply({ id, samples: Float32Array.of(0), cues: [] });
+  reply({ id, end: true });
+  assert.equal(players.length, 0);
+  playAI('One', 'Heart', 2, () => {}, ['Two', 'Three']);
+  await Promise.resolve();
+  assert.equal(players.length, 1);
+  assert.equal(players[0].playbackRate, 2);
+  assert.deepEqual(spoken(), ['One', 'Two', 'Three']);
+  // Another reader opening must not take the buffer from live playback.
+  preload({ texts: ['Other'], voice: 'Heart' });
+  assert.deepEqual(spoken(), ['One', 'Two', 'Three']);
+});
+
+test('a failed, expired or different opening never leaks into playback', async (t) => {
+  const { requests, players, reply } = mockAudio(t);
+  const events = [];
+  const speaks = () => requests.filter((r) => r.action === 'speak');
+  function read(text) {
+    playAI(text, 'Heart', 1, (event) => events.push(event));
+    t.mock.timers.tick(150);
+    const { id } = speaks().at(-1);
+    reply({ id, samples: Float32Array.of(0), cues: [] });
+    reply({ id, end: true });
+    players.at(-1).onended();
+  }
+  preload({ texts: ['One'], voice: 'Heart' });
+  reply({ id: speaks()[0].id, error: 'Model unavailable' });
+  read('One');
+  assert.deepEqual(events, [{ type: 'end' }]);
+  preload({ texts: ['Two'], voice: 'Heart' });
+  const stale = speaks().at(-1).id;
+  read('Three');
+  reply({ id: stale, samples: Float32Array.of(0), cues: [] });
+  assert.equal(players.length, 2);
+  preload({ texts: ['Four'], voice: 'Heart' });
+  t.mock.timers.tick(5 * 60000);
+  assert.equal(requests.at(-1).action, 'stop');
+  read('Four');
+  assert.equal(speaks().filter((r) => r.text === 'Four').length, 2);
+});
+
 test('rewinding to a word reuses earlier audio and realigns cues across chunks and the next sentence', async (t) => {
   const { requests, players, reply } = mockAudio(t);
   const source = 'First word here';
