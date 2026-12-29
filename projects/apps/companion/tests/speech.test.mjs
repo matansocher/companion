@@ -208,7 +208,8 @@ test('Kokoro buffers two sentences without playing early or regenerating them on
   second.stop();
   read('Three', []);
   await Promise.resolve();
-  assert.equal(players.length, 2);
+  assert.equal(players.length, 3);
+  assert.equal(requests.filter((r) => r.text === 'Three').length, 1);
 });
 
 // Closing the engine rejects a warmup that never finished loading.
@@ -303,43 +304,83 @@ test('rewinding to a word reuses earlier audio and realigns cues across chunks a
   assert.equal(requests.filter((r) => r.action === 'speak').length, 2);
 });
 
-test('replay is bounded, voice-specific and expires after idle time', async (t) => {
-  const { requests, players, reply } = mockAudio(t);
-  for (let i = 0; i < 7; i++) {
-    playAI(String(i), 'Heart', 1, () => {});
-    t.mock.timers.tick(150);
-    const { id } = requests.at(-1);
-    reply({ id, samples: Float32Array.of(0), cues: [] });
-    reply({ id, end: true });
-    players.at(-1).onended();
-  }
-  for (const [text, voice] of [
-    ['0', 'Heart'],
-    ['1', 'Michael'],
-    ['1', 'Heart'],
-  ]) {
+function replayReader(t) {
+  const audio = mockAudio(t);
+  const { requests, players, reply } = audio;
+  const spoken = () => requests.filter((r) => r.action === 'speak').map((r) => r.text);
+  // Read one sentence to its end, generating audio only if the player asks for it.
+  async function read(text, { voice = 'Heart', samples = Float32Array.of(0) } = {}) {
+    const before = spoken().length;
     playAI(text, voice, 1, () => {});
     await Promise.resolve();
     t.mock.timers.tick(150);
+    const generated = spoken().length > before;
+    if (generated) {
+      const { id } = requests.at(-1);
+      reply({ id, samples, cues: [] });
+      reply({ id, end: true });
+    }
+    players.at(-1).onended();
+    return generated;
   }
-  assert.equal(players.length, 8);
-  assert.deepEqual(
-    requests
-      .filter((r) => r.action === 'speak')
-      .slice(7)
-      .map((r) => [r.text, r.voice]),
-    [
-      ['0', 'Heart'],
-      ['1', 'Michael'],
-    ],
-  );
-  players.at(-1).onended();
-  t.mock.timers.tick(60000);
-  playAI('1', 'Heart', 1, () => {});
-  await Promise.resolve();
+  return { ...audio, spoken, read };
+}
+
+test('replay keeps a whole article per voice until ten minutes without playback', async (t) => {
+  const { read } = replayReader(t);
+  for (let i = 0; i < 50; i++) assert.equal(await read(String(i)), true);
+  assert.equal(await read('0'), false);
+  assert.equal(await read('0', { voice: 'Michael' }), true);
+  t.mock.timers.tick(9 * 60000);
+  assert.equal(await read('1'), false);
+  t.mock.timers.tick(9 * 60000);
+  assert.equal(await read('2'), false);
+  t.mock.timers.tick(10 * 60000);
+  assert.equal(await read('2'), true);
+});
+
+test('replay drops the least recently used audio past 100 MB', async (t) => {
+  const { read } = replayReader(t);
+  // Each sentence takes 7.5 MB as 16-bit audio, so 13 fit.
+  const samples = new Float32Array((7.5 * 1024 * 1024) / 2);
+  for (let i = 0; i < 13; i++) await read(String(i), { samples });
+  assert.equal(await read('0'), false);
+  await read('13', { samples });
+  assert.equal(await read('0'), false);
+  assert.equal(await read('2'), false);
+  assert.equal(await read('1', { samples }), true);
+});
+
+test('a long pause frees replay audio but keeps the current sentence', async (t) => {
+  const { players, reply, requests, read } = replayReader(t);
+  await read('One');
+  playAI('Two', 'Heart', 1, () => {});
   t.mock.timers.tick(150);
-  assert.equal(players.length, 8);
-  assert.equal(requests.at(-1).action, 'speak');
+  const { id } = requests.at(-1);
+  reply({ id, samples: Float32Array.of(0), cues: [] });
+  reply({ id, end: true });
+  control('pause');
+  t.mock.timers.tick(10 * 60000);
+  control('resume');
+  assert.equal(players.at(-1).paused, false);
+  players.at(-1).onended();
+  assert.equal(await read('Two'), false);
+  assert.equal(await read('One'), true);
+});
+
+test('jumping back keeps sentences that were generated ahead but not played', async (t) => {
+  const { requests, reply, spoken } = replayReader(t);
+  playAI('Two', 'Heart', 1, () => {}, ['Three', 'Four']);
+  t.mock.timers.tick(150);
+  const { id } = requests[0];
+  for (let i = 0; i < 2; i++) {
+    reply({ id, samples: Float32Array.of(0), cues: [] });
+    reply({ id, end: true });
+  }
+  playAI('One', 'Heart', 1, () => {}, ['Two', 'Three', 'Four']);
+  t.mock.timers.tick(150);
+  // Only the new sentence and the one that never finished are generated.
+  assert.deepEqual(spoken(), ['Two', 'Three', 'Four', 'One', 'Four']);
 });
 
 test('warmup replies never interrupt live rate changes or replace the queued revision', async (t) => {
